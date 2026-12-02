@@ -182,7 +182,7 @@ azit/
 | P0-3 | `compose.dev.yml`(PostgreSQL) + azit-api `/health`, `/ready`, 설정 로딩, 라우터 두 개 뼈대 | 메인테이너 | 로컬에서 두 포트 응답 |
 | P0-4 | azit-db 마이그레이션 v1 + sqlx offline | 리뷰 | 마이그레이션 적용, `.sqlx/` 커밋 |
 | P0-5 | api Dockerfile(aarch64) + GHCR 푸시 | 위임 | main 머지 시 이미지 푸시 |
-| P0-6 | 봇 뼈대(`/ping`, 내부 API `/health` 호출, Dockerfile) | 위임 | 테스트 서버에서 `/ping` 응답 |
+| P0-6 | 봇 뼈대(`/ping`, 내부 API `/health` 호출, Dockerfile) | 위임 | 테스트 서버에서 `/ping` 응답, pytest 테스트 1개 이상(없으면 CI의 pytest가 실패), `python.yml`의 paths에 `.github/workflows/python.yml` 추가 |
 | P0-7 | 홈서버 배포, 외부 `/health` 확인 | 메인테이너 | 외부에서 `/health` 200 |
 
 P0-4 테이블: `users`, `user_roles`, `guilds`, `guild_settings`, `platform_settings`, `settings_history`, `wallets`, `ledger`, `daily_checkins`, `idempotency_keys`, `api_clients`.
@@ -208,7 +208,6 @@ P0-4 테이블: `users`, `user_roles`, `guilds`, `guild_settings`, `platform_set
 
 ## 10. 레포 설정 체크리스트 (GitHub에서 직접)
 
-- [ ] main 브랜치 보호: PR 필수, 상태 체크 필수, force push 금지
 - [ ] 머지 방식: squash only
 - [ ] Actions: fork PR 워크플로 승인 필요
 - [ ] GHCR 패키지 public 설정
