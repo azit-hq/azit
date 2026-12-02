@@ -1,1 +1,32 @@
-# azit
+# Azit
+
+지인 Discord 서버를 위한 플랫폼. 지갑·미니게임·편의 기능을 Discord 봇, 웹, Activity에서 함께 쓴다.
+
+## 구조
+
+| 경로 | 내용 |
+| --- | --- |
+| `crates/azit-core` | I/O 없는 도메인 규칙 (지갑, 게임 규칙, 권한, 설정 스키마) |
+| `crates/azit-db` | sqlx + PostgreSQL 저장소, 마이그레이션 |
+| `crates/azit-api` | axum API 서버 (public / internal 라우터) |
+| `bot/` | discord.py 봇 — API 클라이언트일 뿐 규칙 없음 *(예정)* |
+| `web/`, `activity/`, `games/` | TypeScript 클라이언트 *(Phase 2~3)* |
+
+모든 클라이언트는 API로만 Core에 접근한다. 자세한 설계는 [docs/plan.md](docs/plan.md).
+
+## 빠른 시작
+
+```sh
+cargo build
+cargo test --workspace
+```
+
+툴체인은 `rust-toolchain.toml`(stable)을 따른다.
+
+## 기여
+
+작업 규칙은 [CLAUDE.md](CLAUDE.md)를 따른다.
+
+## 라이선스
+
+[MIT](LICENSE)
