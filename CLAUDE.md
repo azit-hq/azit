@@ -25,7 +25,7 @@ Azit 레포에서 작업하는 AI 어시스턴트용 지침. 설계 전체는 [d
 
 - main 직접 푸시 금지. 작업 하나 = PR 하나(30분 안에 리뷰 가능한 크기).
 - 브랜치: `feat/` `fix/` `chore/` `docs/`. 커밋: Conventional Commits. 머지: squash.
-- PR은 Draft로 올린다. PR 템플릿의 체크리스트를 채운다.
+- PR은 Draft로 올린다. 본문에 요약과 검증 결과를 적는다.
 - Core부터, 테스트부터.
 - CI 통과 필수: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `ruff`, `pytest`.
 - 시크릿·도메인·서버/채널 ID 하드코딩 금지. 운영 값은 설정으로, 문서·예시는 `example.com`, `<guild_id>` 같은 자리표시자.

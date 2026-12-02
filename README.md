@@ -25,7 +25,7 @@ cargo test --workspace
 
 ## 기여
 
-작업 규칙은 [CLAUDE.md](CLAUDE.md)와 PR 템플릿을 따른다.
+작업 규칙은 [CLAUDE.md](CLAUDE.md)를 따른다.
 
 ## 라이선스
 

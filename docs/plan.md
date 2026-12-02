@@ -177,7 +177,7 @@ azit/
 
 | ID | 작업 | 담당 | 완료 기준 |
 |---|---|---|---|
-| P0-1 | README, CLAUDE.md, docs/plan.md, .gitignore, .gitattributes, .editorconfig, rust-toolchain.toml, Cargo workspace(빈 crate 3개), PR 템플릿 | 위임 | `cargo build` 통과 |
+| P0-1 | README, CLAUDE.md, docs/plan.md, .gitignore, .gitattributes, .editorconfig, rust-toolchain.toml, Cargo workspace(빈 crate 3개) | 위임 | `cargo build` 통과 |
 | P0-2 | CI (Rust/Python, 경로 필터) | 위임 | PR에서 fmt·clippy·test·ruff·pytest 실행 |
 | P0-3 | `compose.dev.yml`(PostgreSQL) + azit-api `/health`, `/ready`, 설정 로딩, 라우터 두 개 뼈대 | 메인테이너 | 로컬에서 두 포트 응답 |
 | P0-4 | azit-db 마이그레이션 v1 + sqlx offline | 리뷰 | 마이그레이션 적용, `.sqlx/` 커밋 |
