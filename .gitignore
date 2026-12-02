@@ -1,0 +1,32 @@
+# Rust
+/target/
+
+# 환경변수 (예시 파일만 커밋)
+.env
+.env.*
+!.env.example
+!*.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / TypeScript
+node_modules/
+dist/
+
+# 도구
+.jj/
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 개인용 Claude 지시 (커밋 금지)
+CLAUDE.local.md
