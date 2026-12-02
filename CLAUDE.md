@@ -32,6 +32,7 @@ Azit 레포에서 작업하는 AI 어시스턴트용 지침. 설계 전체는 [d
 - API를 바꾸면 `openapi/azit.json`과 생성 클라이언트를 함께 갱신한다.
 - 스캐폴딩·의존성은 명령어 우선: `cargo new`, `cargo add`, `uv init`, `uv add` 등. 생성기가 없는 파일만 직접 쓴다.
 - GitHub Actions: `pull_request_target` 사용 금지. 이미지 푸시는 main 머지 때만.
+- 코드 주석은 정말 필요할 때만 단다. 코드·crate 이름·문서가 이미 말하는 내용(예: crate 역할 설명)은 쓰지 않는다. 주석 문체는 "~입니다"체.
 - 같은 실수를 반복하면 이 파일에 규칙을 추가한다.
 
 ## 돈 규칙 (가장 중요)
