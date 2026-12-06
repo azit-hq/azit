@@ -33,11 +33,21 @@ Azit 레포에서 작업하는 AI 어시스턴트용 지침. 설계 전체는 [d
 - 스캐폴딩·의존성은 명령어 우선: `cargo new`, `cargo add`, `uv init`, `uv add` 등. 생성기가 없는 파일만 직접 쓴다.
 - GitHub Actions: `pull_request_target` 사용 금지. 이미지 푸시는 main 머지 때만. 서드파티 action은 커밋 SHA로 고정하고 태그는 뒤에 주석으로 적는다. 기본 권한은 `contents: read`.
 - 코드 주석은 정말 필요할 때만 단다. 코드·crate 이름·문서가 이미 말하는 내용(예: crate 역할 설명)은 쓰지 않는다. 주석 문체는 "~입니다"체.
+- 공개 구조체·열거형에는 무엇인지 한 줄 doc 주석만 단다. 필드·variant는 이름만으로 알 수 없을 때만 짧게. 사용자가 쓴 주석은 지우거나 바꾸지 않는다.
+- Rust 파일 안의 배치 순서:
+  1. `use` (표준 라이브러리 → 외부 crate → `crate::`)
+  2. 공개 상수 (`pub const`)
+  3. 핵심 도메인 타입 (`pub struct`, `pub enum`)과 `impl` 블록
+  4. 핵심 공개 함수
+  5. 보조 공개 함수
+  6. 내부 전용 상수·헬퍼 (`const`, `fn`)
+  7. `#[cfg(test)] mod tests`
 - 같은 실수를 반복하면 이 파일에 규칙을 추가한다.
 
 ## 돈 규칙 (가장 중요)
 
 - 화폐는 정수(`BIGINT`/`i64`). 지갑은 유저 단위 전역. 유저 = Discord ID.
+- 용어: 코드 식별자는 `ledger`, 사용자에게 보이는 말과 주석은 "거래 내역"("원장"은 쓰지 않는다).
 - 모든 잔액 변경은 Core 규칙 + ledger 기록을 거친다. 설정으로 끌 수 없다.
 - 돈이 움직이는 요청: `Idempotency-Key` 필수 → 트랜잭션 → 멱등키 선점(기존 키면 저장 응답 반환 또는 422) → 지갑 보장(`INSERT ... ON CONFLICT DO NOTHING`) → ID 오름차순 `SELECT ... FOR UPDATE` → Core 검사 → ledger + 잔액 갱신.
 - 불변식 테스트 상시 유지: 잔액 == ledger 합, 송금 ref_id 합 == 0, 잔액 >= 0(DB CHECK 포함), 멱등키 중복 처리 없음, 동시 송금에도 음수 없음.
