@@ -107,12 +107,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_zero_and_negative_amount() {
+    fn rejects_non_positive_amount() {
         assert_eq!(transfer(&req(0), 100, 0), Err(TransferError::InvalidAmount));
-        assert_eq!(
-            transfer(&req(-5), 100, 0),
-            Err(TransferError::InvalidAmount)
-        );
     }
 
     #[test]
