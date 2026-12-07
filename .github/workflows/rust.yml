@@ -21,11 +21,28 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # 컴파일 때는 .sqlx/ 오프라인 데이터로 쿼리를 검사하고, 테스트만 DB에 연결합니다.
+  SQLX_OFFLINE: 'true'
+  DATABASE_URL: postgres://azit:azit@localhost:5432/azit
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: azit
+          POSTGRES_PASSWORD: azit
+          POSTGRES_DB: azit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U azit -d azit"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
