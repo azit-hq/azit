@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::process::ExitCode;
+use std::time::Duration;
 
+use sqlx::PgPool;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -29,12 +31,17 @@ async fn main() -> ExitCode {
 }
 
 const DEFAULT_LOG: &str = "info";
+const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
     let pool = azit_db::connect(&config.database_url).await?;
     azit_db::MIGRATOR.run(&pool).await?;
-    let app = internal_router(AppState { pool });
+    tokio::spawn(purge_idempotency_keys(pool.clone()));
+    let app = internal_router(AppState {
+        pool,
+        service_key: config.service_key.into(),
+    });
 
     let listener = TcpListener::bind(config.internal_addr).await?;
     tracing::info!(addr = %config.internal_addr, "internal listener started");
@@ -42,6 +49,19 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+/// 보존 기간이 지난 멱등키를 주기적으로 지웁니다.
+async fn purge_idempotency_keys(pool: PgPool) {
+    let mut interval = tokio::time::interval(PURGE_INTERVAL);
+    loop {
+        interval.tick().await;
+        match azit_db::idempotency::purge_expired(&pool).await {
+            Ok(0) => {}
+            Ok(count) => tracing::info!(count, "expired idempotency keys purged"),
+            Err(err) => tracing::warn!(error = %err, "failed to purge expired idempotency keys"),
+        }
+    }
 }
 
 async fn shutdown_signal() {

@@ -13,7 +13,10 @@ fn app_without_database() -> axum::Router {
         .acquire_timeout(Duration::from_secs(1))
         .connect_lazy("postgres://azit:azit@127.0.0.1:1/azit")
         .unwrap();
-    internal_router(AppState { pool })
+    internal_router(AppState {
+        pool,
+        service_key: "0123456789abcdef0123456789abcdef".into(),
+    })
 }
 
 async fn get(app: axum::Router, uri: &str) -> StatusCode {

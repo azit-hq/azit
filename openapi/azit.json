@@ -1,0 +1,453 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Azit internal API",
+    "description": "봇이 쓰는 internal API입니다.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/me/checkin": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "오늘 출석하고 보상을 받습니다.",
+        "operationId": "checkin",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/me/ledger": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "내 거래 내역을 최신순으로 조회합니다.",
+        "operationId": "get_ledger",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 ~ 100, 기본 20",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "이 ID보다 오래된 항목만 조회",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/me/wallet": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "내 잔액을 조회합니다.",
+        "operationId": "get_wallet",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/transfers": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "summary": "다른 유저에게 송금합니다.",
+        "operationId": "transfer",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CheckinResponse": {
+        "type": "object",
+        "description": "출석 응답",
+        "required": [
+          "date",
+          "reward",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "출석으로 인정된 날짜 (KST)"
+          },
+          "reward": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "오류 응답 본문",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        }
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "description": "오류 코드와 사용자에게 보여 줄 메시지",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "INSUFFICIENT_FUNDS"
+          },
+          "message": {
+            "type": "string",
+            "example": "잔액이 부족합니다."
+          }
+        }
+      },
+      "LedgerItem": {
+        "type": "object",
+        "description": "거래 내역 한 줄",
+        "required": [
+          "id",
+          "amount",
+          "balance_after",
+          "reason",
+          "ref_id",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balance_after": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Reason"
+          },
+          "ref_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "같은 작업으로 생긴 항목끼리 공유하는 ID"
+          }
+        }
+      },
+      "LedgerResponse": {
+        "type": "object",
+        "description": "거래 내역 응답",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerItem"
+            }
+          },
+          "next_before": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "다음 페이지를 조회할 때 `before`에 넣을 값 (없으면 마지막 페이지)"
+          }
+        }
+      },
+      "Reason": {
+        "type": "string",
+        "description": "잔액이 바뀐 이유",
+        "enum": [
+          "checkin",
+          "transfer"
+        ]
+      },
+      "TransferRequest": {
+        "type": "object",
+        "description": "송금 요청",
+        "required": [
+          "to_user_id",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to_is_bot": {
+            "type": "boolean",
+            "description": "받는 쪽이 봇인지"
+          },
+          "to_user_id": {
+            "type": "string",
+            "description": "받는 쪽 Discord ID (문자열)"
+          }
+        }
+      },
+      "TransferResponse": {
+        "type": "object",
+        "description": "송금 응답",
+        "required": [
+          "ref_id",
+          "amount",
+          "balance"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "송금 후 보낸 쪽 잔액"
+          },
+          "ref_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "WalletResponse": {
+        "type": "object",
+        "description": "잔액 응답",
+        "required": [
+          "user_id",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string",
+            "description": "Discord ID (문자열)"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "service_key": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "wallet",
+      "description": "지갑"
+    }
+  ]
+}

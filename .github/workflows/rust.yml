@@ -4,6 +4,7 @@ on:
   pull_request:
     paths: &paths
       - 'crates/**'
+      - 'openapi/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'

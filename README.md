@@ -23,7 +23,9 @@ cargo test --workspace
 cargo run -p azit-api
 ```
 
-DB 테스트는 `.env`의 `DATABASE_URL`(compose의 PostgreSQL)을 쓴다.
+`.env`의 `AZIT_SERVICE_KEY`는 32바이트 이상 임의 문자열로 채운다(예: `openssl rand -hex 32`). DB 테스트는 `.env`의 `DATABASE_URL`(compose의 PostgreSQL)을 쓴다.
+
+SQL을 바꾸면 `crates/azit-db`에서 `cargo sqlx prepare`로 `.sqlx/`를, API를 바꾸면 `AZIT_UPDATE_OPENAPI=1 cargo test -p azit-api --test openapi`로 `openapi/azit.json`을 갱신한다.
 
 툴체인은 `rust-toolchain.toml`(stable)을 따른다.
 
