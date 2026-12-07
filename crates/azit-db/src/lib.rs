@@ -1,3 +1,6 @@
+pub mod idempotency;
+pub mod wallet;
+
 use std::time::Duration;
 
 use sqlx::PgPool;
