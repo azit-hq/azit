@@ -1,0 +1,143 @@
+from datetime import date, datetime
+from typing import Literal
+
+import httpx
+from pydantic import BaseModel, ValidationError
+
+REQUEST_TIMEOUT = 10.0
+UNAVAILABLE_MESSAGE = "지금은 서버와 통신할 수 없습니다. 잠시 후 다시 시도해 주세요."
+
+
+class Wallet(BaseModel):
+    """잔액"""
+
+    user_id: str
+    balance: int
+
+
+class LedgerItem(BaseModel):
+    """거래 내역 한 줄"""
+
+    id: int
+    amount: int
+    balance_after: int
+    reason: Literal["checkin", "transfer"]
+    created_at: datetime
+
+
+class LedgerPage(BaseModel):
+    """최근 거래 내역"""
+
+    entries: list[LedgerItem]
+    next_before: int | None
+
+
+class CheckinResult(BaseModel):
+    """출석 결과"""
+
+    date: date
+    reward: int
+    balance: int
+
+
+class TransferResult(BaseModel):
+    """송금 결과"""
+
+    amount: int
+    balance: int
+
+
+class ApiError(Exception):
+    """API가 거부했거나 호출에 실패한 경우. `message`는 사용자에게 그대로 보여 줍니다."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.message = message
+
+
+class AzitClient:
+    """azit-api internal 라우터 클라이언트"""
+
+    def __init__(
+        self,
+        base_url: str,
+        service_key: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._http = httpx.AsyncClient(
+            base_url=base_url,
+            headers={"Authorization": f"Bearer {service_key}"},
+            timeout=REQUEST_TIMEOUT,
+            transport=transport,
+        )
+
+    async def aclose(self) -> None:
+        await self._http.aclose()
+
+    async def wallet(self, user_id: int) -> Wallet:
+        return await self._request(Wallet, "GET", "/v1/me/wallet", user_id)
+
+    async def ledger(self, user_id: int, limit: int) -> LedgerPage:
+        return await self._request(
+            LedgerPage, "GET", "/v1/me/ledger", user_id, params={"limit": limit}
+        )
+
+    async def checkin(self, user_id: int, idempotency_key: str) -> CheckinResult:
+        return await self._request(
+            CheckinResult, "POST", "/v1/me/checkin", user_id, idempotency_key=idempotency_key
+        )
+
+    async def transfer(
+        self,
+        user_id: int,
+        idempotency_key: str,
+        to_user_id: int,
+        amount: int,
+        to_is_bot: bool,
+    ) -> TransferResult:
+        body = {"to_user_id": str(to_user_id), "amount": amount, "to_is_bot": to_is_bot}
+        return await self._request(
+            TransferResult,
+            "POST",
+            "/v1/transfers",
+            user_id,
+            idempotency_key=idempotency_key,
+            json=body,
+        )
+
+    async def _request[T: BaseModel](
+        self,
+        model: type[T],
+        method: str,
+        path: str,
+        user_id: int,
+        *,
+        idempotency_key: str | None = None,
+        params: dict[str, int] | None = None,
+        json: dict[str, object] | None = None,
+    ) -> T:
+        headers = {"X-Azit-Act-As": str(user_id)}
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
+        try:
+            response = await self._http.request(
+                method, path, headers=headers, params=params, json=json
+            )
+        except httpx.HTTPError as err:
+            raise ApiError("UNAVAILABLE", UNAVAILABLE_MESSAGE) from err
+
+        if response.is_success:
+            try:
+                return model.model_validate_json(response.content)
+            except ValidationError as err:
+                raise ApiError("INVALID_RESPONSE", UNAVAILABLE_MESSAGE) from err
+        raise _error_from(response)
+
+
+def _error_from(response: httpx.Response) -> ApiError:
+    try:
+        error = response.json()["error"]
+        return ApiError(str(error["code"]), str(error["message"]))
+    except ValueError, KeyError, TypeError:
+        return ApiError(f"HTTP_{response.status_code}", UNAVAILABLE_MESSAGE)
