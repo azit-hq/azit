@@ -1,0 +1,18 @@
+# 빌드 컨텍스트에는 소스만 보냅니다.
+**/target/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/node_modules/
+.git/
+.jj/
+.github/
+.vscode/
+.idea/
+docs/
+deploy/
+**/.env
+**/.env.*
+# 이미지의 Rust 버전을 그대로 쓰도록 툴체인 파일은 빼서, 빌드 중 툴체인을 다시 받지 않게 합니다.
+rust-toolchain.toml

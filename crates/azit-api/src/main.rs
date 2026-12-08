@@ -1,4 +1,6 @@
 use std::error::Error;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -12,6 +14,10 @@ use azit_api::state::AppState;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some(HEALTHCHECK_COMMAND) {
+        return healthcheck();
+    }
+
     #[cfg(debug_assertions)]
     let _ = dotenvy::dotenv();
 
@@ -32,6 +38,10 @@ async fn main() -> ExitCode {
 
 const DEFAULT_LOG: &str = "info";
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const HEALTHCHECK_COMMAND: &str = "healthcheck";
+const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(3);
+/// "HTTP/1.1 200"의 길이입니다.
+const STATUS_LINE_PREFIX: usize = 12;
 
 async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
@@ -64,8 +74,70 @@ async fn purge_idempotency_keys(pool: PgPool) {
     }
 }
 
+/// Ctrl+C 또는 SIGTERM(`docker stop`)을 받으면 끝납니다.
 async fn shutdown_signal() {
-    if let Err(err) = tokio::signal::ctrl_c().await {
-        tracing::error!(error = %err, "failed to listen for shutdown signal");
+    let ctrl_c = async {
+        if let Err(err) = tokio::signal::ctrl_c().await {
+            tracing::error!(error = %err, "failed to listen for ctrl-c");
+            std::future::pending::<()>().await;
+        }
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut sigterm) => {
+                sigterm.recv().await;
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "failed to listen for SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = ctrl_c => {}
+        () = terminate => {}
     }
+    tracing::info!("shutdown signal received");
+}
+
+/// 컨테이너 healthcheck: 같은 컨테이너의 internal 리스너에서 `/ready`가 200이면 성공합니다.
+/// 런타임 이미지에 curl이 없어 바이너리가 직접 확인합니다.
+fn healthcheck() -> ExitCode {
+    match probe_ready() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(err) => {
+            eprintln!("healthcheck failed: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn probe_ready() -> Result<bool, Box<dyn Error>> {
+    let mut addr: SocketAddr = Config::from_env()?.internal_addr;
+    if addr.ip().is_unspecified() {
+        addr.set_ip(match addr {
+            SocketAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+            SocketAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
+        });
+    }
+
+    let mut stream = TcpStream::connect_timeout(&addr, HEALTHCHECK_TIMEOUT)?;
+    stream.set_read_timeout(Some(HEALTHCHECK_TIMEOUT))?;
+    stream.write_all(
+        b"GET /ready HTTP/1.1
+Host: localhost
+Connection: close
+
+",
+    )?;
+    let mut status_line = [0; STATUS_LINE_PREFIX];
+    stream.read_exact(&mut status_line)?;
+    Ok(status_line.ends_with(b" 200"))
 }

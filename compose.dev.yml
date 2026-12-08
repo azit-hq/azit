@@ -1,4 +1,6 @@
-# 로컬 개발용 PostgreSQL입니다. 운영 설정은 deploy/에 둡니다.
+# 로컬 개발용 PostgreSQL입니다. 운영 설정은 deploy/compose.yml에 둡니다.
+# 운영 스택(프로젝트 이름 azit)과 컨테이너·볼륨이 겹치지 않도록 이름을 따로 씁니다.
+name: azit-dev
 services:
   postgres:
     image: postgres:17
