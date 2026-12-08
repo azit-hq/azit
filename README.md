@@ -9,7 +9,8 @@
 | `crates/azit-core` | I/O 없는 도메인 규칙 (지갑, 게임 규칙, 권한, 설정 스키마) |
 | `crates/azit-db` | sqlx + PostgreSQL 저장소, 마이그레이션 |
 | `crates/azit-api` | axum API 서버 (public / internal 라우터) |
-| `bot/` | discord.py 봇 — API 클라이언트일 뿐 규칙 없음 *(예정)* |
+| `bot/` | discord.py 봇 — API 클라이언트일 뿐 규칙 없음 |
+| `deploy/` | 운영용 Docker Compose (api·봇·PostgreSQL) |
 | `web/`, `activity/`, `games/` | TypeScript 클라이언트 *(Phase 2~3)* |
 
 모든 클라이언트는 API로만 Core에 접근한다. 자세한 설계는 [docs/plan.md](docs/plan.md).
@@ -27,7 +28,7 @@ cargo run -p azit-api
 
 SQL을 바꾸면 `crates/azit-db`에서 `cargo sqlx prepare`로 `.sqlx/`를, API를 바꾸면 `AZIT_UPDATE_OPENAPI=1 cargo test -p azit-api --test openapi`로 `openapi/azit.json`을 갱신한다.
 
-툴체인은 `rust-toolchain.toml`(stable)을 따른다.
+툴체인은 `rust-toolchain.toml`(stable)을 따른다. 봇은 [bot/README.md](bot/README.md), 운영 배포는 [deploy/README.md](deploy/README.md)를 본다.
 
 ## 기여
 

@@ -1,0 +1,67 @@
+# 운영용 compose입니다. 사용법은 deploy/README.md를 봅니다.
+name: azit
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    image: postgres:17
+    env_file: postgres.env
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [db]
+
+  api:
+    image: ghcr.io/azit-hq/azit-api:${AZIT_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: crates/azit-api/Dockerfile
+    env_file: api.env
+    <<: *hardening
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/azit-api", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks: [db, internal]
+
+  bot:
+    image: ghcr.io/azit-hq/azit-bot:${AZIT_TAG:-latest}
+    build:
+      context: ../bot
+    env_file: bot.env
+    environment:
+      AZIT_API_URL: http://api:8081
+    <<: *hardening
+    # Python이 PID 1이면 SIGTERM을 무시하므로 init으로 신호를 전달합니다.
+    init: true
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [internal, egress]
+
+volumes:
+  postgres-data:
+
+# db·internal은 외부로 나가지 못하는 내부 네트워크입니다. 봇만 Discord에 접속하려고 egress에 붙습니다.
+networks:
+  db:
+    internal: true
+  internal:
+    internal: true
+  egress:
