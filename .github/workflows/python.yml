@@ -4,6 +4,7 @@ on:
   pull_request:
     paths: &paths
       - 'bot/**'
+      - '.github/workflows/python.yml'
   push:
     branches: [main]
     paths: *paths

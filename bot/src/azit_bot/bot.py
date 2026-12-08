@@ -1,0 +1,38 @@
+import logging
+
+import discord
+from discord.ext import commands
+
+from azit_bot.api import AzitClient
+from azit_bot.config import Settings
+from azit_bot.i18n import KoreanTranslator
+from azit_bot.wallet import Wallet
+
+log = logging.getLogger(__name__)
+
+
+class AzitBot(commands.Bot):
+    """Azit Discord 봇"""
+
+    def __init__(self, settings: Settings) -> None:
+        super().__init__(
+            command_prefix=commands.when_mentioned,
+            intents=discord.Intents.default(),
+        )
+        self.settings = settings
+        self.api = AzitClient(settings.azit_api_url, settings.azit_service_key.get_secret_value())
+
+    async def setup_hook(self) -> None:
+        await self.tree.set_translator(KoreanTranslator())
+        await self.add_cog(Wallet(self.api, self.settings))
+        if self.settings.discord_dev_guild_id is None:
+            synced = await self.tree.sync()
+        else:
+            guild = discord.Object(id=self.settings.discord_dev_guild_id)
+            self.tree.copy_global_to(guild=guild)
+            synced = await self.tree.sync(guild=guild)
+        log.info("synced %d application commands", len(synced))
+
+    async def close(self) -> None:
+        await self.api.aclose()
+        await super().close()

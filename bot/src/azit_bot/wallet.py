@@ -1,0 +1,109 @@
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from azit_bot.api import ApiError, AzitClient, LedgerItem
+from azit_bot.config import Settings
+
+MAX_TRANSFER_AMOUNT = 2**53
+DEFAULT_LEDGER_COUNT = 10
+MAX_LEDGER_COUNT = 25
+
+_ = app_commands.locale_str
+
+
+class Wallet(commands.Cog):
+    """지갑 명령어"""
+
+    def __init__(self, api: AzitClient, settings: Settings) -> None:
+        self.api = api
+        self.settings = settings
+
+    @app_commands.command(name=_("ping"), description=_("Check that the bot is alive"))
+    async def ping(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_message("퐁!", ephemeral=True)
+
+    @app_commands.command(name=_("wallet"), description=_("Show your balance"))
+    async def wallet(self, interaction: discord.Interaction) -> None:
+        try:
+            wallet = await self.api.wallet(interaction.user.id)
+        except ApiError as err:
+            await _reply_error(interaction, err)
+            return
+        await interaction.response.send_message(
+            f"잔액: {self.format_amount(wallet.balance)}", ephemeral=True
+        )
+
+    @app_commands.command(name=_("checkin"), description=_("Check in for today's reward"))
+    async def checkin(self, interaction: discord.Interaction) -> None:
+        try:
+            result = await self.api.checkin(interaction.user.id, str(interaction.id))
+        except ApiError as err:
+            await _reply_error(interaction, err)
+            return
+        await interaction.response.send_message(
+            f"출석했습니다! {self.format_amount(result.reward)}을 받았습니다. "
+            f"잔액: {self.format_amount(result.balance)}"
+        )
+
+    @app_commands.command(name=_("transfer"), description=_("Send money to another member"))
+    @app_commands.describe(user=_("Member to receive the money"), amount=_("Amount to send"))
+    @app_commands.rename(user=_("user"), amount=_("amount"))
+    async def transfer(
+        self,
+        interaction: discord.Interaction,
+        user: discord.User,
+        amount: app_commands.Range[int, 1, MAX_TRANSFER_AMOUNT],
+    ) -> None:
+        try:
+            result = await self.api.transfer(
+                interaction.user.id, str(interaction.id), user.id, amount, user.bot
+            )
+        except ApiError as err:
+            await _reply_error(interaction, err)
+            return
+        await interaction.response.send_message(
+            f"{user.mention}에게 {self.format_amount(result.amount)}을 보냈습니다. "
+            f"잔액: {self.format_amount(result.balance)}",
+            allowed_mentions=discord.AllowedMentions(users=[user]),
+        )
+
+    @app_commands.command(name=_("ledger"), description=_("Show your recent transactions"))
+    @app_commands.describe(count=_("Number of entries to show"))
+    @app_commands.rename(count=_("count"))
+    async def ledger(
+        self,
+        interaction: discord.Interaction,
+        count: app_commands.Range[int, 1, MAX_LEDGER_COUNT] = DEFAULT_LEDGER_COUNT,
+    ) -> None:
+        try:
+            page = await self.api.ledger(interaction.user.id, count)
+        except ApiError as err:
+            await _reply_error(interaction, err)
+            return
+        if not page.entries:
+            await interaction.response.send_message("거래 내역이 없습니다.", ephemeral=True)
+            return
+        lines = [self.format_entry(entry) for entry in page.entries]
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    def format_amount(self, amount: int) -> str:
+        """금액을 화폐 단위와 함께 표시합니다. (예: 1,234톨)"""
+        return f"{amount:,}{self.settings.currency_unit}"
+
+    def format_entry(self, entry: LedgerItem) -> str:
+        """거래 내역 한 줄을 표시합니다."""
+        sign = "+" if entry.amount > 0 else ""
+        reason = REASON_LABELS[entry.reason]
+        timestamp = discord.utils.format_dt(entry.created_at, style="f")
+        return (
+            f"{timestamp} {reason} {sign}{self.format_amount(entry.amount)} "
+            f"(잔액 {self.format_amount(entry.balance_after)})"
+        )
+
+
+REASON_LABELS = {"checkin": "출석", "transfer": "송금"}
+
+
+async def _reply_error(interaction: discord.Interaction, err: ApiError) -> None:
+    await interaction.response.send_message(err.message, ephemeral=True)
