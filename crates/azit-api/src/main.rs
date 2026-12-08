@@ -33,6 +33,7 @@ const DEFAULT_LOG: &str = "info";
 async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
     let pool = azit_db::connect(&config.database_url).await?;
+    azit_db::MIGRATOR.run(&pool).await?;
     let app = internal_router(AppState { pool });
 
     let listener = TcpListener::bind(config.internal_addr).await?;
