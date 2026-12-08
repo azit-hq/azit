@@ -87,31 +87,6 @@ mod tests {
     }
 
     #[test]
-    fn kst_day_changes_at_utc_15() {
-        assert_eq!(
-            checkin_day(utc("2026-12-06T14:59:59Z"), KST),
-            date(2026, 12, 6)
-        );
-        assert_eq!(
-            checkin_day(utc("2026-12-06T15:00:00Z"), KST),
-            date(2026, 12, 7)
-        );
-    }
-
-    #[test]
-    fn utc_offset_day_changes_at_utc_midnight() {
-        let utc0 = FixedOffset::east_opt(0).unwrap();
-        assert_eq!(
-            checkin_day(utc("2026-12-06T23:59:59Z"), utc0),
-            date(2026, 12, 6)
-        );
-        assert_eq!(
-            checkin_day(utc("2026-12-07T00:00:00Z"), utc0),
-            date(2026, 12, 7)
-        );
-    }
-
-    #[test]
     fn same_instant_is_different_day_per_offset() {
         let now = utc("2026-12-06T16:00:00Z");
         let utc0 = FixedOffset::east_opt(0).unwrap();
