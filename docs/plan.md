@@ -128,9 +128,10 @@ azit/
 - 유일 범위
   - internal(봇): `(api_client_id, key)`
   - public(웹·Activity 세션): `(user_id, key)`
+  - MVP는 `api_clients`가 없으므로 internal도 Act-As 유저 기준 `(user_id, key)`를 쓴다.
 - 저장 내용: 요청 본문 해시, 최초 응답(상태 + 본문), 생성 시각.
 - 같은 키 + 같은 본문이면 저장된 응답을 다시 돌려준다. 같은 키 + 다른 본문이면 `422 IDEMPOTENCY_KEY_REUSED`.
-- 보존 기간: 7일(조정 가능).
+- 보존 기간: 24시간.
 
 ### 4.3 불변식 (테스트로 상시 유지)
 
@@ -179,17 +180,19 @@ azit/
 |---|---|---|---|
 | P0-1 | README, CLAUDE.md, docs/plan.md, .gitignore, .gitattributes, .editorconfig, rust-toolchain.toml, Cargo workspace(빈 crate 3개) | 위임 | `cargo build` 통과 |
 | P0-2 | CI (Rust/Python, 경로 필터) | 위임 | PR에서 fmt·clippy·test·ruff·pytest 실행 |
-| P0-3 | `compose.dev.yml`(PostgreSQL) + azit-api `/health`, `/ready`, 설정 로딩, 라우터 두 개 뼈대 | 메인테이너 | 로컬에서 두 포트 응답 |
-| P0-4 | azit-db 마이그레이션 v1 + sqlx offline | 리뷰 | 마이그레이션 적용, `.sqlx/` 커밋 |
+| P0-3 | `compose.dev.yml`(PostgreSQL) + azit-api `/health`, `/ready`, 설정 로딩, 라우터 뼈대 | 위임 | 로컬에서 두 포트 응답 |
+| P0-4 | azit-db 마이그레이션 v1 + sqlx offline | 위임 | 마이그레이션 적용, `.sqlx/` 커밋 |
 | P0-5 | api Dockerfile(aarch64) + GHCR 푸시 | 위임 | main 머지 시 이미지 푸시 |
 | P0-6 | 봇 뼈대(`/ping`, 내부 API `/health` 호출, Dockerfile) | 위임 | 테스트 서버에서 `/ping` 응답, pytest 테스트 1개 이상(없으면 CI의 pytest가 실패), `python.yml`의 paths에 `.github/workflows/python.yml` 추가 |
 | P0-7 | 홈서버 배포, 외부 `/health` 확인 | 메인테이너 | 외부에서 `/health` 200 |
 
 P0-4 테이블: `users`, `user_roles`, `guilds`, `guild_settings`, `platform_settings`, `settings_history`, `wallets`, `ledger`, `daily_checkins`, `idempotency_keys`, `api_clients`.
 
+MVP(봇 지갑)는 이 중 `users`, `wallets`, `ledger`, `daily_checkins`, `idempotency_keys` 5개만 만들고, 리스너는 internal 하나만 연다. 서비스 키는 `api_clients` 대신 환경변수 하나로 둔다. 나머지 테이블과 public 리스너는 필요해질 때 추가한다.
+
 ## 8. Phase 1: 지갑 (요약)
 
-1. core 지갑 도메인 (메인테이너)
+1. core 지갑 도메인
 2. db 지갑 저장소 + 동시성 테스트
 3. API 인증·오류·멱등키·OpenAPI
 4. `/v1/me/wallet`, `ledger`, `checkin`, `transfers`
@@ -204,7 +207,6 @@ P0-4 테이블: `users`, `user_roles`, `guilds`, `guild_settings`, `platform_set
 - OpenAPI 클라이언트 생성기 (Python, TS)
 - TS workspace 도구 (pnpm 또는 bun)
 - 웹 세션 방식 (Phase 2)
-- 멱등키 보존 기간 최종값
 
 ## 10. 레포 설정 체크리스트 (GitHub에서 직접)
 

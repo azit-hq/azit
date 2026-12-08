@@ -17,9 +17,13 @@
 ## 빠른 시작
 
 ```sh
-cargo build
+cp .env.example .env
+docker compose -f compose.dev.yml up -d --wait
 cargo test --workspace
+cargo run -p azit-api
 ```
+
+DB 테스트는 `.env`의 `DATABASE_URL`(compose의 PostgreSQL)을 쓴다.
 
 툴체인은 `rust-toolchain.toml`(stable)을 따른다.
 

@@ -1,0 +1,20 @@
+# 로컬 개발용 PostgreSQL입니다. 운영 설정은 deploy/에 둡니다.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: azit
+      POSTGRES_PASSWORD: azit
+      POSTGRES_DB: azit
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U azit -d azit"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:
