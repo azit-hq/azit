@@ -5,7 +5,9 @@ from discord.ext import commands
 from azit_bot.api import ApiError, AzitClient, LedgerItem
 from azit_bot.config import Settings
 
-MAX_TRANSFER_AMOUNT = 2**53
+# Discord 정수 옵션의 최댓값(2^53 - 1)입니다. 넘으면 명령어 등록이 400으로 실패합니다.
+DISCORD_MAX_INT = 2**53 - 1
+MAX_TRANSFER_AMOUNT = DISCORD_MAX_INT
 DEFAULT_LEDGER_COUNT = 10
 MAX_LEDGER_COUNT = 25
 
