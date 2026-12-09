@@ -5,6 +5,10 @@ use crate::user::UserId;
 pub enum LedgerReason {
     Checkin,
     Transfer,
+    /// 게임 배팅액 차감
+    GameBet,
+    /// 게임 결과 지급
+    GamePayout,
 }
 
 /// 거래 내역 한 줄

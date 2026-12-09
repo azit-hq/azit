@@ -65,6 +65,8 @@ pub struct LedgerItem {
 pub enum Reason {
     Checkin,
     Transfer,
+    GameBet,
+    GamePayout,
 }
 
 /// 출석 응답
@@ -259,6 +261,8 @@ fn ledger_item(record: &LedgerRecord) -> LedgerItem {
         reason: match record.entry.reason {
             LedgerReason::Checkin => Reason::Checkin,
             LedgerReason::Transfer => Reason::Transfer,
+            LedgerReason::GameBet => Reason::GameBet,
+            LedgerReason::GamePayout => Reason::GamePayout,
         },
         ref_id: record.ref_id,
         created_at: record.created_at,

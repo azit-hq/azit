@@ -369,7 +369,9 @@
         "description": "잔액이 바뀐 이유",
         "enum": [
           "checkin",
-          "transfer"
+          "transfer",
+          "game_bet",
+          "game_payout"
         ]
       },
       "TransferRequest": {
