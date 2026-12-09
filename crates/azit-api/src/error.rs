@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use azit_core::checkin::CheckinError;
+use azit_core::coinflip::CoinflipError;
+use azit_core::game::{BetError, SettleError};
 use azit_core::wallet::TransferError;
 use azit_db::wallet::WalletError;
 
@@ -135,6 +137,35 @@ impl From<CheckinError> for ApiError {
                 "BALANCE_OVERFLOW",
                 "잔액이 최대 한도를 넘습니다.",
             ),
+        }
+    }
+}
+
+impl From<CoinflipError> for ApiError {
+    fn from(err: CoinflipError) -> Self {
+        let status = StatusCode::UNPROCESSABLE_ENTITY;
+        match err {
+            CoinflipError::Bet(BetError::InvalidPercent) => Self::new(
+                status,
+                "INVALID_PERCENT",
+                "백분율은 1에서 100 사이여야 합니다.",
+            ),
+            CoinflipError::Bet(BetError::BelowMinimum) => {
+                Self::new(status, "BET_TOO_SMALL", "배팅액이 최소 금액보다 적습니다.")
+            }
+            CoinflipError::Bet(BetError::AboveMaximum) => {
+                Self::new(status, "BET_TOO_LARGE", "배팅액이 최대 금액보다 많습니다.")
+            }
+            CoinflipError::Bet(BetError::InsufficientFunds) => {
+                Self::new(status, "INSUFFICIENT_FUNDS", "잔액이 부족합니다.")
+            }
+            CoinflipError::Settle(SettleError::BalanceOverflow) | CoinflipError::PayoutOverflow => {
+                Self::new(status, "BALANCE_OVERFLOW", "잔액이 최대 한도를 넘습니다.")
+            }
+            CoinflipError::InvalidRules | CoinflipError::Settle(SettleError::NegativePayout) => {
+                tracing::error!(?err, "invalid coinflip rules");
+                ApiError::INTERNAL
+            }
         }
     }
 }

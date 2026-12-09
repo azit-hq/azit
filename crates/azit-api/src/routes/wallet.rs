@@ -269,7 +269,7 @@ fn ledger_item(record: &LedgerRecord) -> LedgerItem {
     }
 }
 
-fn to_value(response: impl Serialize) -> Result<Value, ApiError> {
+pub(crate) fn to_value(response: impl Serialize) -> Result<Value, ApiError> {
     serde_json::to_value(response).map_err(|err| {
         tracing::error!(error = %err, "failed to serialize response");
         ApiError::INTERNAL

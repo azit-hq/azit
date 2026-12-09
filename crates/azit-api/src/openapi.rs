@@ -2,16 +2,22 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use crate::error::{ErrorBody, ErrorDetail};
-use crate::routes::wallet;
+use crate::routes::{game, wallet};
 
 /// internal API의 OpenAPI 문서
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Azit internal API", description = "봇이 쓰는 internal API입니다."),
-    paths(wallet::get_wallet, wallet::get_ledger, wallet::checkin, wallet::transfer),
+    paths(
+        wallet::get_wallet,
+        wallet::get_ledger,
+        wallet::checkin,
+        wallet::transfer,
+        game::coinflip
+    ),
     components(schemas(ErrorBody, ErrorDetail)),
     modifiers(&ServiceKey),
-    tags((name = "wallet", description = "지갑"))
+    tags((name = "wallet", description = "지갑"), (name = "game", description = "게임"))
 )]
 pub struct ApiDoc;
 
