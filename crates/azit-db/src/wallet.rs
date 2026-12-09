@@ -182,7 +182,7 @@ pub async fn ledger_page(
 }
 
 /// 유저·지갑 행이 없으면 만들고, 저장된 봇 여부를 돌려줍니다.
-async fn ensure_user(
+pub(crate) async fn ensure_user(
     conn: &mut PgConnection,
     user: UserId,
     is_bot: bool,
@@ -205,7 +205,7 @@ async fn ensure_user(
     Ok(stored_is_bot)
 }
 
-async fn lock_wallet(conn: &mut PgConnection, user: UserId) -> Result<i64, sqlx::Error> {
+pub(crate) async fn lock_wallet(conn: &mut PgConnection, user: UserId) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar!(
         "SELECT balance FROM wallets WHERE user_id = $1 FOR UPDATE",
         user.0
@@ -215,7 +215,7 @@ async fn lock_wallet(conn: &mut PgConnection, user: UserId) -> Result<i64, sqlx:
 }
 
 /// 거래 내역을 추가하고 잔액을 갱신한 뒤, 추가한 거래 내역 ID를 돌려줍니다.
-async fn apply_entry(
+pub(crate) async fn apply_entry(
     conn: &mut PgConnection,
     entry: &LedgerEntry,
     ref_id: Uuid,

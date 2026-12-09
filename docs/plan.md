@@ -137,6 +137,7 @@ azit/
 
 - 지갑 잔액 == 해당 유저 ledger `amount` 합
 - 송금(`reason = transfer`)의 같은 `ref_id` 합 == 0. 지급·회수·게임 보상은 대상이 아니다.
+- 게임 한 판(`game_rounds`)의 `payout - bet` == 같은 `ref_id`(= 판 ID) 거래 내역 합. `game_bet`·`game_payout` 항목은 반드시 판 기록이 있다.
 - 잔액 >= 0 (DB `CHECK` 포함)
 - 같은 멱등키는 두 번 처리되지 않는다
 - 동시 송금에도 음수 잔액이 생기지 않는다
