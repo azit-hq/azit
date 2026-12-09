@@ -18,6 +18,14 @@ KOREAN: dict[str, str] = {
     "Show your recent transactions": "최근 거래 내역을 확인합니다",
     "count": "개수",
     "Number of entries to show": "보여 줄 개수",
+    "coinflip": "동전",
+    "Bet on a coin flip": "돈을 걸고 동전을 던집니다",
+    "side": "면",
+    "Side to bet on": "걸 면",
+    "heads": "앞",
+    "tails": "뒤",
+    "bet": "금액",
+    "Amount, percent (30%) or all-in": "금액, 백분율(30%) 또는 올인",
 }
 
 
