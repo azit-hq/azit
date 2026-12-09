@@ -7,7 +7,9 @@ MIN_SERVICE_KEY_LEN = 32
 class Settings(BaseSettings):
     """시작할 때 환경변수에서 읽는 설정"""
 
-    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_ignore_empty=True, extra="ignore", hide_input_in_errors=True
+    )
 
     discord_token: SecretStr
     azit_api_url: str = Field(pattern=r"^https?://")
