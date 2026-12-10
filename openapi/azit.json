@@ -76,6 +76,53 @@
         ]
       }
     },
+    "/v1/items": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "지급 중인 아이템 목록을 조회합니다.",
+        "operationId": "get_items",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemsResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/me/checkin": {
       "post": {
         "tags": [
@@ -110,6 +157,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckinResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/me/inventory": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "내가 가진 아이템을 조회합니다.",
+        "operationId": "get_inventory",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryResponse"
                 }
               }
             }
@@ -502,6 +596,93 @@
           }
         }
       },
+      "InventoryEntry": {
+        "type": "object",
+        "description": "가진 아이템 한 종류",
+        "required": [
+          "item",
+          "quantity"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemInfo"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InventoryResponse": {
+        "type": "object",
+        "description": "인벤토리 응답",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryEntry"
+            },
+            "description": "아이템 ID 순, 수량이 0인 아이템은 빠집니다"
+          }
+        }
+      },
+      "ItemInfo": {
+        "type": "object",
+        "description": "카탈로그의 아이템",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "description",
+          "is_active"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "꺼져 있으면 더 지급하지 않습니다"
+          },
+          "key": {
+            "type": "string",
+            "description": "코드에서 아이템을 가리킬 때 쓰는 고정 식별자"
+          },
+          "max_stack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "한 유저가 가질 수 있는 최대 수량 (없으면 제한 없음)"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemsResponse": {
+        "type": "object",
+        "description": "카탈로그 응답",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemInfo"
+            }
+          }
+        }
+      },
       "LedgerItem": {
         "type": "object",
         "description": "거래 내역 한 줄",
@@ -661,6 +842,10 @@
     {
       "name": "game",
       "description": "게임"
+    },
+    {
+      "name": "inventory",
+      "description": "인벤토리"
     }
   ]
 }
