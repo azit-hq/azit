@@ -11,6 +11,7 @@ use tracing_subscriber::EnvFilter;
 use azit_api::config::Config;
 use azit_api::internal_router;
 use azit_api::state::AppState;
+use azit_core::settings::IdempotencySettings;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -66,12 +67,22 @@ async fn purge_idempotency_keys(pool: PgPool) {
     let mut interval = tokio::time::interval(PURGE_INTERVAL);
     loop {
         interval.tick().await;
-        match azit_db::idempotency::purge_expired(&pool).await {
+        match purge_expired(&pool).await {
             Ok(0) => {}
             Ok(count) => tracing::info!(count, "expired idempotency keys purged"),
             Err(err) => tracing::warn!(error = %err, "failed to purge expired idempotency keys"),
         }
     }
+}
+
+/// 운영 설정의 보존 기간으로 멱등키를 지웁니다. 설정이 잘못되면 지우지 않습니다.
+async fn purge_expired(pool: &PgPool) -> Result<u64, Box<dyn Error>> {
+    let mut conn = pool.acquire().await?;
+    let rows = azit_db::settings::load_all(&mut conn).await?;
+    drop(conn);
+    let entries = rows.iter().map(|s| (s.key.as_str(), s.value.as_str()));
+    let retention_hours = IdempotencySettings::from_entries(entries)?.retention_hours;
+    Ok(azit_db::idempotency::purge_expired(pool, retention_hours).await?)
 }
 
 /// Ctrl+C 또는 SIGTERM(`docker stop`)을 받으면 끝납니다.

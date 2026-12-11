@@ -6,10 +6,7 @@ use azit_core::checkin::{self, Checkin, CheckinError, CheckinRng};
 use azit_core::ledger::{LedgerEntry, LedgerReason};
 use azit_core::settings::CheckinSettings;
 use azit_core::user::UserId;
-use azit_core::wallet::{self, Transfer, TransferEntries, TransferError};
-
-/// 거래 내역을 한 번에 조회할 수 있는 최대 개수
-pub const MAX_LEDGER_PAGE: i64 = 100;
+use azit_core::wallet::{self, Transfer, TransferEntries, TransferError, TransferLimits};
 
 /// DB에 저장된 거래 내역 한 줄
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +49,7 @@ pub async fn transfer(
     to: UserId,
     amount: i64,
     to_is_bot: bool,
+    limits: &TransferLimits,
 ) -> Result<TransferRecord, WalletError<TransferError>> {
     // 교착을 막기 위해 행 생성과 잠금 모두 user_id 오름차순으로 합니다.
     let mut users = [(from, false), (to, to_is_bot)];
@@ -83,7 +81,8 @@ pub async fn transfer(
         amount,
         to_can_receive: !stored_to_is_bot,
     };
-    let entries = wallet::transfer(&req, from_balance, to_balance).map_err(WalletError::Rule)?;
+    let entries =
+        wallet::transfer(&req, from_balance, to_balance, limits).map_err(WalletError::Rule)?;
 
     let ref_id = Uuid::new_v4();
     for entry in [entries.from, entries.to] {
@@ -146,7 +145,7 @@ pub async fn balance(pool: &PgPool, user: UserId) -> Result<i64, sqlx::Error> {
 ///
 /// # Arguments
 /// - `before`: 이 ID보다 오래된 항목만 (없으면 가장 최근부터)
-/// - `limit`: 1 ~ [`MAX_LEDGER_PAGE`] 범위로 맞춥니다
+/// - `limit`: 1보다 작으면 1로 봅니다
 pub async fn ledger_page(
     pool: &PgPool,
     user: UserId,
@@ -161,7 +160,7 @@ pub async fn ledger_page(
          LIMIT $3",
         user.0,
         before,
-        limit.clamp(1, MAX_LEDGER_PAGE)
+        limit.max(1)
     )
     .fetch_all(pool)
     .await?;

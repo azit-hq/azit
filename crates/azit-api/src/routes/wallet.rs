@@ -20,9 +20,6 @@ use crate::rng::OsSeededRng;
 use crate::settings;
 use crate::state::AppState;
 
-/// 거래 내역 조회 기본 개수
-pub const DEFAULT_LEDGER_LIMIT: i64 = 20;
-
 /// 잔액 응답
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct WalletResponse {
@@ -35,7 +32,7 @@ pub struct WalletResponse {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct LedgerQuery {
-    /// 1 ~ 100, 기본 20
+    /// 없으면 운영 설정의 기본 개수, 최대 개수를 넘으면 최대 개수로 맞춥니다
     pub limit: Option<i64>,
     /// 이 ID보다 오래된 항목만 조회
     pub before: Option<i64>,
@@ -161,10 +158,9 @@ pub async fn get_ledger(
     query: Result<Query<LedgerQuery>, QueryRejection>,
 ) -> Result<Json<LedgerResponse>, ApiError> {
     let Query(query) = query.map_err(|_| ApiError::INVALID_REQUEST)?;
-    let limit = query
-        .limit
-        .unwrap_or(DEFAULT_LEDGER_LIMIT)
-        .clamp(1, wallet::MAX_LEDGER_PAGE);
+    let mut conn = state.pool.acquire().await?;
+    let limit = settings::ledger(&mut conn).await?.page_size(query.limit);
+    drop(conn);
 
     let records = wallet::ledger_page(&state.pool, user, query.before, limit).await?;
     let next_before = match records.last() {
@@ -246,7 +242,9 @@ pub async fn transfer(
         &key,
         &hash,
         async |conn: &mut PgConnection| {
-            let record = wallet::transfer(conn, user, to, req.amount, req.to_is_bot).await?;
+            let limits = settings::transfer(conn).await?.limits;
+            let record =
+                wallet::transfer(conn, user, to, req.amount, req.to_is_bot, &limits).await?;
             to_value(TransferResponse {
                 ref_id: record.ref_id,
                 amount: req.amount,

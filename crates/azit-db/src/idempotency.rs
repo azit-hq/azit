@@ -3,9 +3,6 @@ use sqlx::{PgConnection, PgPool};
 
 use azit_core::user::UserId;
 
-/// 멱등키 보존 기간 (시간)
-pub const RETENTION_HOURS: i32 = 24;
-
 /// 같은 키로 처음 저장한 응답
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredResponse {
@@ -30,18 +27,20 @@ pub enum Claim {
 ///
 /// # Arguments
 /// - `request_hash`: 요청을 구분하는 해시 (메서드·경로·본문)
+/// - `retention_hours`: 이보다 오래된 같은 키는 지우고 새 요청으로 봅니다
 pub async fn claim(
     conn: &mut PgConnection,
     user: UserId,
     key: &str,
     request_hash: &[u8],
+    retention_hours: i32,
 ) -> Result<Claim, sqlx::Error> {
     sqlx::query!(
         "DELETE FROM idempotency_keys
          WHERE user_id = $1 AND key = $2 AND created_at < now() - make_interval(hours => $3)",
         user.0,
         key,
-        RETENTION_HOURS
+        retention_hours
     )
     .execute(&mut *conn)
     .await?;
@@ -106,10 +105,10 @@ pub async fn save_response(
 }
 
 /// 보존 기간이 지난 멱등키를 지우고, 지운 개수를 돌려줍니다.
-pub async fn purge_expired(pool: &PgPool) -> Result<u64, sqlx::Error> {
+pub async fn purge_expired(pool: &PgPool, retention_hours: i32) -> Result<u64, sqlx::Error> {
     let result = sqlx::query!(
         "DELETE FROM idempotency_keys WHERE created_at < now() - make_interval(hours => $1)",
-        RETENTION_HOURS
+        retention_hours
     )
     .execute(pool)
     .await?;

@@ -1,6 +1,9 @@
 use sqlx::PgConnection;
 
-use azit_core::settings::{CheckinSettings, CoinflipSettings, CurrencySettings};
+use azit_core::settings::{
+    CheckinSettings, CoinflipSettings, CurrencySettings, IdempotencySettings, LedgerSettings,
+    TransferSettings,
+};
 use azit_db::settings::{self, Setting};
 
 use crate::error::ApiError;
@@ -20,6 +23,21 @@ pub(crate) async fn coinflip(conn: &mut PgConnection) -> Result<CoinflipSettings
 pub(crate) async fn currency(conn: &mut PgConnection) -> Result<CurrencySettings, ApiError> {
     let rows = settings::load_all(conn).await?;
     Ok(CurrencySettings::from_entries(entries(&rows))?)
+}
+
+pub(crate) async fn transfer(conn: &mut PgConnection) -> Result<TransferSettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(TransferSettings::from_entries(entries(&rows))?)
+}
+
+pub(crate) async fn ledger(conn: &mut PgConnection) -> Result<LedgerSettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(LedgerSettings::from_entries(entries(&rows))?)
+}
+
+pub(crate) async fn idempotency(conn: &mut PgConnection) -> Result<IdempotencySettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(IdempotencySettings::from_entries(entries(&rows))?)
 }
 
 fn entries(rows: &[Setting]) -> impl Iterator<Item = (&str, &str)> {
