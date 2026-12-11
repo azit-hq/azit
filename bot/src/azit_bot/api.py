@@ -64,6 +64,30 @@ class CoinflipResult(BaseModel):
     balance: int
 
 
+class ItemInfo(BaseModel):
+    """카탈로그의 아이템"""
+
+    id: int
+    key: str
+    name: str
+    description: str
+    max_stack: int | None
+    is_active: bool
+
+
+class InventoryEntry(BaseModel):
+    """가진 아이템 한 종류"""
+
+    item: ItemInfo
+    quantity: int
+
+
+class Inventory(BaseModel):
+    """가진 아이템 목록"""
+
+    entries: list[InventoryEntry]
+
+
 class ApiError(Exception):
     """API가 거부했거나 호출에 실패한 경우. `message`는 사용자에게 그대로 보여 줍니다."""
 
@@ -99,6 +123,9 @@ class AzitClient:
         return await self._request(
             LedgerPage, "GET", "/v1/me/ledger", user_id, params={"limit": limit}
         )
+
+    async def inventory(self, user_id: int) -> Inventory:
+        return await self._request(Inventory, "GET", "/v1/me/inventory", user_id)
 
     async def checkin(self, user_id: int, idempotency_key: str) -> CheckinResult:
         return await self._request(
