@@ -246,7 +246,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "1 ~ 100, 기본 20",
+            "description": "없으면 운영 설정의 기본 개수, 최대 개수를 넘으면 최대 개수로 맞춥니다",
             "required": false,
             "schema": {
               "type": "integer",

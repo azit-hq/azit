@@ -31,7 +31,10 @@ pub async fn upsert(conn: &mut PgConnection, key: &str, value: &str) -> Result<(
 mod tests {
     use sqlx::PgPool;
 
-    use azit_core::settings::{CHECKIN_BONUS, CheckinSettings, CoinflipSettings, CurrencySettings};
+    use azit_core::settings::{
+        CHECKIN_BONUS, CheckinSettings, CoinflipSettings, CurrencySettings, IdempotencySettings,
+        LedgerSettings, TransferSettings,
+    };
 
     use super::*;
 
@@ -56,6 +59,18 @@ mod tests {
         assert_eq!(
             CurrencySettings::from_entries(entries(&rows)),
             Ok(CurrencySettings::default())
+        );
+        assert_eq!(
+            TransferSettings::from_entries(entries(&rows)),
+            Ok(TransferSettings::default())
+        );
+        assert_eq!(
+            LedgerSettings::from_entries(entries(&rows)),
+            Ok(LedgerSettings::default())
+        );
+        assert_eq!(
+            IdempotencySettings::from_entries(entries(&rows)),
+            Ok(IdempotencySettings::default())
         );
     }
 

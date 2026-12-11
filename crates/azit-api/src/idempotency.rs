@@ -11,6 +11,7 @@ use azit_core::user::UserId;
 use azit_db::idempotency::{self, Claim, StoredResponse};
 
 use crate::error::ApiError;
+use crate::settings;
 use crate::state::AppState;
 
 /// 멱등키 헤더
@@ -61,7 +62,8 @@ pub async fn run_once(
     run: impl AsyncFnOnce(&mut PgConnection) -> Result<Value, ApiError>,
 ) -> Result<Response, ApiError> {
     let mut tx = state.pool.begin().await?;
-    match idempotency::claim(&mut tx, actor, &key.0, request_hash).await? {
+    let retention_hours = settings::idempotency(&mut tx).await?.retention_hours;
+    match idempotency::claim(&mut tx, actor, &key.0, request_hash, retention_hours).await? {
         Claim::New => {}
         Claim::Replay(stored) => return Ok(replay(stored)),
         Claim::Mismatch => return Err(ApiError::IDEMPOTENCY_KEY_REUSED),

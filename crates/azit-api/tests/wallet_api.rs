@@ -11,7 +11,7 @@ use azit_api::state::AppState;
 use azit_core::settings::{
     CHECKIN_BONUS, CHECKIN_BONUS_BPS, CHECKIN_REWARD_MAX, CHECKIN_REWARD_MIN,
     CHECKIN_REWARD_MULTIPLE, COINFLIP_BET_MAX, COINFLIP_LOSS_DIVISOR_MIN, CURRENCY_NAME,
-    CURRENCY_UNIT,
+    CURRENCY_UNIT, LEDGER_DEFAULT_LIMIT, LEDGER_MAX_LIMIT, TRANSFER_MAX, TRANSFER_MIN,
 };
 use azit_db::settings;
 
@@ -387,4 +387,49 @@ async fn currency_follows_settings(pool: PgPool) {
     set_settings(&pool, &[(CURRENCY_UNIT, "")]).await;
     let reply = get(&app, "/v1/settings/currency", ALICE).await;
     assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn transfer_follows_limit_settings(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+    set_settings(&pool, &[(TRANSFER_MIN, "10"), (TRANSFER_MAX, "20")]).await;
+
+    let small = post(&app, "/v1/transfers", ALICE, "t1", transfer_body(BOB, 9)).await;
+    assert_eq!(error_code(&small), "TRANSFER_TOO_SMALL");
+    let large = post(&app, "/v1/transfers", ALICE, "t2", transfer_body(BOB, 21)).await;
+    assert_eq!(error_code(&large), "TRANSFER_TOO_LARGE");
+    let ok = post(&app, "/v1/transfers", ALICE, "t3", transfer_body(BOB, 20)).await;
+    assert_eq!(ok.status, StatusCode::OK);
+
+    set_settings(&pool, &[(TRANSFER_MIN, "0")]).await;
+    let broken = post(&app, "/v1/transfers", ALICE, "t4", transfer_body(BOB, 10)).await;
+    assert_eq!(broken.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(balance(&app, BOB).await, 20);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn ledger_page_size_follows_settings(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+    for i in 0..3 {
+        post(
+            &app,
+            "/v1/transfers",
+            ALICE,
+            &format!("t{i}"),
+            transfer_body(BOB, 1),
+        )
+        .await;
+    }
+    set_settings(
+        &pool,
+        &[(LEDGER_DEFAULT_LIMIT, "2"), (LEDGER_MAX_LIMIT, "3")],
+    )
+    .await;
+
+    let default = get(&app, "/v1/me/ledger", ALICE).await;
+    assert_eq!(default.body["entries"].as_array().unwrap().len(), 2);
+    let capped = get(&app, "/v1/me/ledger?limit=50", ALICE).await;
+    assert_eq!(capped.body["entries"].as_array().unwrap().len(), 3);
 }

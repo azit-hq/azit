@@ -109,8 +109,22 @@ impl From<TransferError> for ApiError {
             TransferError::InvalidAmount => {
                 Self::new(status, "INVALID_AMOUNT", "금액은 1 이상이어야 합니다.")
             }
+            TransferError::BelowMinimum => Self::new(
+                status,
+                "TRANSFER_TOO_SMALL",
+                "송금액이 최소 금액보다 적습니다.",
+            ),
+            TransferError::AboveMaximum => Self::new(
+                status,
+                "TRANSFER_TOO_LARGE",
+                "송금액이 최대 금액보다 많습니다.",
+            ),
             TransferError::InsufficientFunds => {
                 Self::new(status, "INSUFFICIENT_FUNDS", "잔액이 부족합니다.")
+            }
+            TransferError::InvalidLimits => {
+                tracing::error!("invalid transfer limits");
+                ApiError::INTERNAL
             }
             TransferError::BalanceOverflow => Self::new(
                 status,

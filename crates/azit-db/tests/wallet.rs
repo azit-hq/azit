@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use azit_core::checkin::CheckinError;
 use azit_core::user::UserId;
-use azit_core::wallet::TransferError;
+use azit_core::wallet::{DEFAULT_TRANSFER_LIMITS, TransferError};
 use azit_db::wallet::{self, WalletError};
 
 use common::CHECKIN_REWARD;
@@ -38,7 +38,15 @@ async fn transfer(
     to_is_bot: bool,
 ) -> Result<(), WalletError<TransferError>> {
     let mut tx = pool.begin().await?;
-    wallet::transfer(&mut tx, from, to, amount, to_is_bot).await?;
+    wallet::transfer(
+        &mut tx,
+        from,
+        to,
+        amount,
+        to_is_bot,
+        &DEFAULT_TRANSFER_LIMITS,
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }
