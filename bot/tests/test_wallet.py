@@ -43,3 +43,17 @@ async def test_checkin_parses_bonus_flag() -> None:
     api = AzitClient("http://api", "k" * 32, transport=httpx.MockTransport(handler))
     result = await api.checkin(1, "interaction-1")
     assert result.bonus is True
+
+
+async def test_ledger_without_count_uses_api_default() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"entries": [], "next_before": None})
+
+    api = AzitClient("http://api", "k" * 32, transport=httpx.MockTransport(handler))
+    await api.ledger(1)
+    await api.ledger(1, 5)
+    assert "limit" not in seen[0].url.params
+    assert seen[1].url.params["limit"] == "5"
