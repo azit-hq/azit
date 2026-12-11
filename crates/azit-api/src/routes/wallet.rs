@@ -16,6 +16,7 @@ use azit_db::wallet::{self, LedgerRecord};
 use crate::auth::{Actor, parse_user_id};
 use crate::error::{ApiError, ErrorBody};
 use crate::idempotency::{self, IdempotencyKey};
+use crate::rng::OsSeededRng;
 use crate::state::AppState;
 
 /// 거래 내역 조회 기본 개수
@@ -75,6 +76,8 @@ pub struct CheckinResponse {
     /// 출석으로 인정된 날짜 (KST)
     pub date: NaiveDate,
     pub reward: i64,
+    /// 보너스에 당첨됐는지
+    pub bonus: bool,
     pub balance: i64,
 }
 
@@ -198,10 +201,13 @@ pub async fn checkin(
         &key,
         &hash,
         async |conn: &mut PgConnection| {
-            let result = wallet::checkin(conn, user, Utc::now()).await?;
+            let mut rng = OsSeededRng::new();
+            let rules = &state.checkin_reward;
+            let result = wallet::checkin(conn, user, Utc::now(), rules, &mut rng).await?;
             to_value(CheckinResponse {
                 date: result.date,
                 reward: result.entry.amount,
+                bonus: result.bonus,
                 balance: result.entry.balance_after,
             })
         },

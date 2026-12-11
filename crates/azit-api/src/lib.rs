@@ -3,6 +3,7 @@ pub mod config;
 pub mod error;
 pub mod idempotency;
 pub mod openapi;
+mod rng;
 pub mod routes;
 pub mod state;
 

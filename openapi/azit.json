@@ -381,12 +381,17 @@
         "required": [
           "date",
           "reward",
+          "bonus",
           "balance"
         ],
         "properties": {
           "balance": {
             "type": "integer",
             "format": "int64"
+          },
+          "bonus": {
+            "type": "boolean",
+            "description": "보너스에 당첨됐는지"
           },
           "date": {
             "type": "string",

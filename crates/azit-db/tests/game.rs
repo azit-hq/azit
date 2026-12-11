@@ -1,3 +1,5 @@
+mod common;
+
 use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 
@@ -31,7 +33,7 @@ async fn fund(pool: &PgPool, user: UserId, days: i64) {
         .with_timezone(&Utc);
     for day in 0..days {
         let mut tx = pool.begin().await.unwrap();
-        wallet::checkin(&mut tx, user, start + Duration::days(day))
+        common::checkin(&mut tx, user, start + Duration::days(day))
             .await
             .unwrap();
         tx.commit().await.unwrap();

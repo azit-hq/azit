@@ -8,10 +8,20 @@ use tower::ServiceExt;
 
 use azit_api::internal_router;
 use azit_api::state::AppState;
+use azit_core::checkin::CheckinReward;
 
 const KEY: &str = "0123456789abcdef0123456789abcdef";
 const ALICE: &str = "1001";
 const BOB: &str = "1002";
+const CHECKIN_REWARD: i64 = 100;
+/// 테스트에서는 출석 보상을 항상 `CHECKIN_REWARD`로 고정합니다.
+const FIXED_CHECKIN_REWARD: CheckinReward = CheckinReward {
+    min: CHECKIN_REWARD,
+    max: CHECKIN_REWARD,
+    multiple: 1,
+    bonus: CHECKIN_REWARD,
+    bonus_bps: 0,
+};
 
 struct Reply {
     status: StatusCode,
@@ -23,6 +33,7 @@ fn app(pool: PgPool) -> Router {
     internal_router(AppState {
         pool,
         service_key: KEY.into(),
+        checkin_reward: FIXED_CHECKIN_REWARD,
     })
 }
 
@@ -125,8 +136,9 @@ async fn checkin_pays_once_per_day(pool: PgPool) {
     let app = app(pool);
     let first = post(&app, "/v1/me/checkin", ALICE, "k1", json!({})).await;
     assert_eq!(first.status, StatusCode::OK);
-    assert_eq!(first.body["reward"], 100);
-    assert_eq!(first.body["balance"], 100);
+    assert_eq!(first.body["reward"], CHECKIN_REWARD);
+    assert_eq!(first.body["bonus"], false);
+    assert_eq!(first.body["balance"], CHECKIN_REWARD);
 
     let second = post(&app, "/v1/me/checkin", ALICE, "k2", json!({})).await;
     assert_eq!(second.status, StatusCode::CONFLICT);
