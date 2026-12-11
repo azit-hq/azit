@@ -37,6 +37,7 @@ class CheckinResult(BaseModel):
 
     date: date
     reward: int
+    bonus: bool
     balance: int
 
 
