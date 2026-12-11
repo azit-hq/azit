@@ -10,6 +10,1278 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/fishing/aquarium": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "내 수족관을 조회합니다.",
+        "operationId": "get_aquarium",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AquariumResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "보관함의 물고기 한 마리를 수족관에 넣습니다.",
+        "operationId": "put_in_aquarium",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AquariumPutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AquariumSlotResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/aquarium/expand": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "수족관 칸을 하나 늘립니다.",
+        "operationId": "expand_aquarium",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradeResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/aquarium/{id}/take": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "수족관의 물고기를 보관함으로 꺼냅니다.",
+        "operationId": "take_from_aquarium",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "수족관 칸 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AquariumSlotResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/bottles": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "병 편지를 바다에 던집니다. 다른 사람이 낚시하다 건질 수 있습니다.",
+        "operationId": "throw_bottle",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BottleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BottleResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/bottles/{id}": {
+      "delete": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "병 편지를 지웁니다. 봇이 관리 권한을 확인한 뒤에만 부릅니다.",
+        "operationId": "delete_bottle",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "병 편지 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "지움"
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/casts": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "낚싯대를 던집니다. 결과는 서버가 지금 정하고, `wait_ms` 뒤에 입질이 옵니다.",
+        "operationId": "cast",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CastResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/casts/{cast_id}/reel": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "챔질합니다. 서버 시각으로 판정합니다.",
+        "operationId": "reel",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cast_id",
+            "in": "path",
+            "description": "낚시 ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReelResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/casts/{cast_id}/shown": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "입질 화면을 띄웠다고 알립니다. 이 시각부터 챔질 시간이 흐릅니다.",
+        "operationId": "shown",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cast_id",
+            "in": "path",
+            "description": "낚시 ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShownResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/dex": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "도감을 조회합니다.",
+        "operationId": "get_dex",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DexResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/duels": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "낚시 대결을 신청합니다. 판돈은 상대가 수락할 때 양쪽에서 떼어 둡니다.",
+        "operationId": "challenge",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallengeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuelResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/duels/latest": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "내 최근 대결을 조회합니다. 끝날 때가 된 대결은 이때 정산합니다.",
+        "operationId": "latest_duel",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestDuelResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/duels/{duel_id}/accept": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "받은 대결을 수락합니다.",
+        "operationId": "accept",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duel_id",
+            "in": "path",
+            "description": "대결 ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuelResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/duels/{duel_id}/decline": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "대결을 거절하거나 신청을 취소합니다.",
+        "operationId": "decline",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duel_id",
+            "in": "path",
+            "description": "대결 ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuelResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/rod/enhance": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "낚싯대를 강화합니다. 정해 둔 단계부터는 실패하면 한 단계 내려갑니다.",
+        "operationId": "enhance_rod",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnhanceResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/sell": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "물고기를 팝니다. 하루 판매액이 많을수록 받는 돈이 줄어듭니다.",
+        "operationId": "sell",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/species/{species_id}/ranking": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "어종별 최대 길이 랭킹을 조회합니다.",
+        "operationId": "get_ranking",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1~50, 기본 10",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "species_id",
+            "in": "path",
+            "description": "어종 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/spots": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "낚시터 목록을 조회합니다.",
+        "operationId": "get_spots",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotsResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/spots/{key}/unlock": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "낚시터를 엽니다.",
+        "operationId": "unlock_spot",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "낚시터 key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradeResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/storage": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "내 보관함과 낚싯대를 조회합니다.",
+        "operationId": "get_storage",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/storage/upgrade": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "보관함을 다음 단계로 올립니다.",
+        "operationId": "upgrade_storage",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpgradeResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/today": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "오늘의 물고기를 조회합니다.",
+        "operationId": "get_today",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/games/coinflip": {
       "post": {
         "tags": [
@@ -456,6 +1728,98 @@
   },
   "components": {
     "schemas": {
+      "AquariumFishView": {
+        "type": "object",
+        "description": "수족관의 물고기",
+        "required": [
+          "id",
+          "species",
+          "length",
+          "placed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "placed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "species": {
+            "$ref": "#/components/schemas/SpeciesView"
+          }
+        }
+      },
+      "AquariumPutRequest": {
+        "type": "object",
+        "description": "수족관에 넣을 물고기",
+        "required": [
+          "species_id",
+          "length"
+        ],
+        "properties": {
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "species_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AquariumResponse": {
+        "type": "object",
+        "description": "수족관 응답",
+        "required": [
+          "level",
+          "slots",
+          "fish"
+        ],
+        "properties": {
+          "fish": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AquariumFishView"
+            }
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next_expand_cost": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "다음 칸 비용 (더 늘릴 수 없으면 None)"
+          },
+          "slots": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AquariumSlotResponse": {
+        "type": "object",
+        "description": "수족관 칸",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "Bet": {
         "oneOf": [
           {
@@ -515,6 +1879,198 @@
           }
         ],
         "description": "배팅액 입력 방식"
+      },
+      "BottleRequest": {
+        "type": "object",
+        "description": "병 편지 던지기 요청",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "BottleResponse": {
+        "type": "object",
+        "description": "던진 병 편지",
+        "required": [
+          "id",
+          "cost",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BottleView": {
+        "type": "object",
+        "description": "함께 건진 병 편지",
+        "required": [
+          "id",
+          "thrower_id",
+          "message",
+          "gift"
+        ],
+        "properties": {
+          "gift": {
+            "type": "integer",
+            "format": "int64",
+            "description": "병에 들어 있던 보상"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "message": {
+            "type": "string"
+          },
+          "thrower_id": {
+            "type": "string",
+            "description": "던진 사람 Discord ID (문자열)"
+          }
+        }
+      },
+      "CastRequest": {
+        "type": "object",
+        "description": "낚싯대 던지기 요청",
+        "properties": {
+          "spot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "낚시터 key (없으면 기본 낚시터)"
+          }
+        }
+      },
+      "CastResponse": {
+        "type": "object",
+        "description": "던진 낚싯대",
+        "required": [
+          "cast_id",
+          "spot_name",
+          "rod_level",
+          "rod_granted",
+          "wait_ms",
+          "bite_at"
+        ],
+        "properties": {
+          "bite_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cast_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "duel_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "대결에 기록되는 낚시면 그 대결 ID"
+          },
+          "rod_granted": {
+            "type": "boolean",
+            "description": "처음 낚시해서 +0 낚싯대를 받았는지"
+          },
+          "rod_level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "spot_name": {
+            "type": "string"
+          },
+          "wait_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "입질까지 기다릴 시간 (밀리초)"
+          }
+        }
+      },
+      "CaughtView": {
+        "type": "object",
+        "description": "낚아 올린 물고기",
+        "required": [
+          "species",
+          "length",
+          "value",
+          "first_catch",
+          "personal_record",
+          "server_record",
+          "first_catch_bonus",
+          "todays_fish_bonus",
+          "announce"
+        ],
+        "properties": {
+          "announce": {
+            "type": "boolean",
+            "description": "채널에 알릴 만한지"
+          },
+          "first_catch": {
+            "type": "boolean"
+          },
+          "first_catch_bonus": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32",
+            "description": "길이 (0.1cm)"
+          },
+          "personal_record": {
+            "type": "boolean"
+          },
+          "server_record": {
+            "type": "boolean"
+          },
+          "species": {
+            "$ref": "#/components/schemas/SpeciesView"
+          },
+          "todays_fish_bonus": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ChallengeRequest": {
+        "type": "object",
+        "description": "대결 신청 요청",
+        "required": [
+          "opponent_id",
+          "stake"
+        ],
+        "properties": {
+          "opponent_id": {
+            "type": "string",
+            "description": "상대 Discord ID (문자열)"
+          },
+          "stake": {
+            "type": "integer",
+            "format": "int64",
+            "description": "각자 거는 판돈 (0이면 판돈 없는 대결)"
+          }
+        }
       },
       "CheckinResponse": {
         "type": "object",
@@ -629,6 +2185,221 @@
             "type": "string",
             "description": "금액 뒤에 붙는 단위",
             "example": "톨"
+          }
+        }
+      },
+      "DexResponse": {
+        "type": "object",
+        "description": "도감 응답",
+        "required": [
+          "discovered",
+          "total",
+          "entries"
+        ],
+        "properties": {
+          "discovered": {
+            "type": "integer",
+            "description": "내가 잡은 어종 수",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DexView"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "DexView": {
+        "type": "object",
+        "description": "도감 한 줄",
+        "required": [
+          "species",
+          "caught_count",
+          "server_count"
+        ],
+        "properties": {
+          "caught_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "내가 잡은 수 (못 잡았으면 0)"
+          },
+          "first_caught_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "first_discoverer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "처음 잡은 사람 Discord ID (문자열)"
+          },
+          "max_length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "server_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "species": {
+            "$ref": "#/components/schemas/SpeciesView"
+          }
+        }
+      },
+      "DuelResponse": {
+        "type": "object",
+        "description": "낚시 대결",
+        "required": [
+          "id",
+          "challenger_id",
+          "opponent_id",
+          "stake",
+          "casts",
+          "status",
+          "challenger_score",
+          "opponent_score",
+          "challenger_casts",
+          "opponent_casts",
+          "accept_by"
+        ],
+        "properties": {
+          "accept_by": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "casts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "한 사람이 던질 수 있는 횟수"
+          },
+          "challenger_casts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "challenger_id": {
+            "type": "string"
+          },
+          "challenger_score": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "opponent_casts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "opponent_id": {
+            "type": "string"
+          },
+          "opponent_score": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stake": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DuelState"
+          },
+          "winner_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "무승부면 None"
+          }
+        }
+      },
+      "DuelState": {
+        "type": "string",
+        "description": "대결 상태",
+        "enum": [
+          "pending",
+          "active",
+          "settled",
+          "declined",
+          "expired"
+        ]
+      },
+      "EnhanceInfo": {
+        "type": "object",
+        "description": "다음 강화 정보",
+        "required": [
+          "cost",
+          "success_bps",
+          "drops_on_failure"
+        ],
+        "properties": {
+          "cost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "drops_on_failure": {
+            "type": "boolean",
+            "description": "실패하면 한 단계 내려가는지"
+          },
+          "success_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "성공 확률 (bps)",
+            "minimum": 0
+          }
+        }
+      },
+      "EnhanceResponse": {
+        "type": "object",
+        "description": "낚싯대 강화 응답",
+        "required": [
+          "from_level",
+          "to_level",
+          "success",
+          "cost",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from_level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "to_level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -755,6 +2526,22 @@
           }
         }
       },
+      "LatestDuelResponse": {
+        "type": "object",
+        "description": "내 최근 대결 응답",
+        "properties": {
+          "duel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DuelResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "LedgerItem": {
         "type": "object",
         "description": "거래 내역 한 줄",
@@ -816,6 +2603,56 @@
           }
         }
       },
+      "Outcome": {
+        "type": "string",
+        "description": "챔질 결과",
+        "enum": [
+          "too_early",
+          "caught",
+          "missed"
+        ]
+      },
+      "RankingResponse": {
+        "type": "object",
+        "description": "어종별 최대 길이 랭킹 응답",
+        "required": [
+          "species",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RankingView"
+            }
+          },
+          "species": {
+            "$ref": "#/components/schemas/SpeciesView"
+          }
+        }
+      },
+      "RankingView": {
+        "type": "object",
+        "description": "랭킹 한 줄",
+        "required": [
+          "user_id",
+          "max_length",
+          "caught_at"
+        ],
+        "properties": {
+          "caught_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "max_length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
       "Reason": {
         "type": "string",
         "description": "잔액이 바뀐 이유",
@@ -833,6 +2670,152 @@
           "duel_payout"
         ]
       },
+      "ReelResponse": {
+        "type": "object",
+        "description": "챔질 응답",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "balance": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "보상을 받았으면 받은 뒤 잔액"
+          },
+          "bottle": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BottleView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duel_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "fish": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CaughtView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          }
+        }
+      },
+      "SellRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "보관함 전부",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "한 묶음에서 정한 수만큼",
+            "required": [
+              "species_id",
+              "length",
+              "quantity",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stack"
+                ]
+              },
+              "length": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "quantity": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "species_id": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ],
+        "description": "판매 요청"
+      },
+      "SellResponse": {
+        "type": "object",
+        "description": "판매 응답",
+        "required": [
+          "sold",
+          "raw",
+          "payout",
+          "balance",
+          "sold_today"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "payout": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "raw": {
+            "type": "integer",
+            "format": "int64",
+            "description": "체감 전 가치 합계"
+          },
+          "sold": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sold_today": {
+            "type": "integer",
+            "format": "int64",
+            "description": "오늘 판매한 가치 합계"
+          }
+        }
+      },
+      "ShownResponse": {
+        "type": "object",
+        "description": "입질 표시 응답",
+        "required": [
+          "shown_at"
+        ],
+        "properties": {
+          "shown_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "챔질 시간이 흐르기 시작한 시각"
+          }
+        }
+      },
       "Side": {
         "type": "string",
         "description": "동전의 면",
@@ -840,6 +2823,213 @@
           "heads",
           "tails"
         ]
+      },
+      "SpeciesView": {
+        "type": "object",
+        "description": "어종",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "grade",
+          "spot",
+          "min_length",
+          "max_length",
+          "is_variant",
+          "is_junk"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "string",
+            "description": "`common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_junk": {
+            "type": "boolean"
+          },
+          "is_variant": {
+            "type": "boolean"
+          },
+          "max_length": {
+            "type": "integer",
+            "format": "int32",
+            "description": "최대 길이 (0.1cm)"
+          },
+          "min_length": {
+            "type": "integer",
+            "format": "int32",
+            "description": "최소 길이 (0.1cm)"
+          },
+          "name": {
+            "type": "string"
+          },
+          "spot": {
+            "type": "string",
+            "description": "낚시터 key"
+          }
+        }
+      },
+      "SpotView": {
+        "type": "object",
+        "description": "낚시터",
+        "required": [
+          "key",
+          "name",
+          "unlock_cost",
+          "unlocked"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unlock_cost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unlocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SpotsResponse": {
+        "type": "object",
+        "description": "낚시터 목록 응답",
+        "required": [
+          "spots"
+        ],
+        "properties": {
+          "spots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpotView"
+            }
+          }
+        }
+      },
+      "StackView": {
+        "type": "object",
+        "description": "보관함의 물고기 한 묶음",
+        "required": [
+          "species",
+          "length",
+          "quantity",
+          "value"
+        ],
+        "properties": {
+          "length": {
+            "type": "integer",
+            "format": "int32",
+            "description": "길이 (0.1cm)"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "species": {
+            "$ref": "#/components/schemas/SpeciesView"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "한 마리 가치 (판매 체감 전)"
+          }
+        }
+      },
+      "StorageResponse": {
+        "type": "object",
+        "description": "보관함 응답",
+        "required": [
+          "level",
+          "name",
+          "capacity",
+          "held",
+          "stacks"
+        ],
+        "properties": {
+          "capacity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "held": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_enhance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EnhanceInfo",
+                "description": "최고 단계면 None"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_upgrade_cost": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "다음 단계 비용 (최고 단계면 None)"
+          },
+          "rod_level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "낚싯대 강화 단계 (아직 낚싯대가 없으면 None)",
+            "minimum": 0
+          },
+          "stacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StackView"
+            }
+          }
+        }
+      },
+      "TodayResponse": {
+        "type": "object",
+        "description": "오늘의 물고기 응답",
+        "required": [
+          "bonus"
+        ],
+        "properties": {
+          "bonus": {
+            "type": "integer",
+            "format": "int64",
+            "description": "그날 처음 잡으면 받는 보너스"
+          },
+          "species": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SpeciesView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "TransferRequest": {
         "type": "object",
@@ -887,6 +3077,30 @@
           }
         }
       },
+      "UpgradeResponse": {
+        "type": "object",
+        "description": "업그레이드·구매 응답",
+        "required": [
+          "level",
+          "cost",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "WalletResponse": {
         "type": "object",
         "description": "잔액 응답",
@@ -925,6 +3139,10 @@
     {
       "name": "inventory",
       "description": "인벤토리"
+    },
+    {
+      "name": "fishing",
+      "description": "낚시"
     },
     {
       "name": "platform",

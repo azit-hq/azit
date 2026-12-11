@@ -7,9 +7,11 @@ use utoipa::ToSchema;
 
 use azit_core::checkin::CheckinError;
 use azit_core::coinflip::CoinflipError;
+use azit_core::fishing_social::BottleError;
 use azit_core::game::{BetError, SettleError};
 use azit_core::settings::SettingsError;
 use azit_core::wallet::TransferError;
+use azit_db::fishing::FishError;
 use azit_db::wallet::WalletError;
 
 /// 클라이언트에 돌려주는 오류
@@ -205,6 +207,102 @@ impl<E: Into<ApiError>> From<WalletError<E>> for ApiError {
         match err {
             WalletError::Rule(rule) => rule.into(),
             WalletError::Db(db) => db.into(),
+        }
+    }
+}
+
+impl From<FishError> for ApiError {
+    fn from(err: FishError) -> Self {
+        let unprocessable = StatusCode::UNPROCESSABLE_ENTITY;
+        let not_found = StatusCode::NOT_FOUND;
+        let conflict = StatusCode::CONFLICT;
+        match err {
+            FishError::SpotNotFound => Self::new(not_found, "SPOT_NOT_FOUND", "없는 낚시터입니다."),
+            FishError::SpotLocked => {
+                Self::new(unprocessable, "SPOT_LOCKED", "아직 열지 않은 낚시터입니다.")
+            }
+            FishError::SpotAlreadyUnlocked => {
+                Self::new(conflict, "SPOT_ALREADY_UNLOCKED", "이미 연 낚시터입니다.")
+            }
+            FishError::NoSpecies => Self::new(
+                unprocessable,
+                "NO_SPECIES",
+                "이 낚시터에는 아직 물고기가 없습니다.",
+            ),
+            FishError::StorageFull => Self::new(
+                unprocessable,
+                "STORAGE_FULL",
+                "보관함이 가득 찼습니다. 물고기를 팔거나 보관함을 늘려 주세요.",
+            ),
+            FishError::CastNotFound => {
+                Self::new(not_found, "CAST_NOT_FOUND", "진행 중인 낚시가 없습니다.")
+            }
+            FishError::CastFinished => {
+                Self::new(conflict, "CAST_FINISHED", "이미 끝난 낚시입니다.")
+            }
+            FishError::FishNotFound => {
+                Self::new(unprocessable, "FISH_NOT_FOUND", "해당 물고기가 없습니다.")
+            }
+            FishError::AquariumFull => {
+                Self::new(unprocessable, "AQUARIUM_FULL", "수족관이 가득 찼습니다.")
+            }
+            FishError::MaxLevel => Self::new(unprocessable, "MAX_LEVEL", "이미 최고 단계입니다."),
+            FishError::InsufficientFunds => {
+                Self::new(unprocessable, "INSUFFICIENT_FUNDS", "잔액이 부족합니다.")
+            }
+            FishError::InvalidMessage(reason) => bottle_error(reason),
+            FishError::BottleNotFound => {
+                Self::new(not_found, "BOTTLE_NOT_FOUND", "병 편지를 찾을 수 없습니다.")
+            }
+            FishError::DuelNotFound => Self::new(
+                not_found,
+                "DUEL_NOT_FOUND",
+                "처리할 수 있는 대결이 없습니다.",
+            ),
+            FishError::DuelBusy => Self::new(
+                conflict,
+                "DUEL_BUSY",
+                "나나 상대에게 이미 진행 중인 대결이 있습니다.",
+            ),
+            FishError::InvalidOpponent => Self::new(
+                unprocessable,
+                "INVALID_OPPONENT",
+                "그 상대와는 대결할 수 없습니다.",
+            ),
+            FishError::InvalidStake => Self::new(
+                unprocessable,
+                "INVALID_STAKE",
+                "판돈은 0 이상이어야 합니다.",
+            ),
+            FishError::DuelExpired => {
+                Self::new(conflict, "DUEL_EXPIRED", "수락 시간이 지났습니다.")
+            }
+            FishError::Overflow => Self::new(
+                unprocessable,
+                "BALANCE_OVERFLOW",
+                "금액이 최대 한도를 넘습니다.",
+            ),
+            FishError::InvalidSettings => {
+                tracing::error!("invalid fishing settings or catalog");
+                ApiError::INTERNAL
+            }
+            FishError::Db(db) => db.into(),
+        }
+    }
+}
+
+fn bottle_error(reason: BottleError) -> ApiError {
+    let status = StatusCode::UNPROCESSABLE_ENTITY;
+    match reason {
+        BottleError::Empty => ApiError::new(status, "BOTTLE_EMPTY", "편지 내용을 적어 주세요."),
+        BottleError::TooLong => ApiError::new(status, "BOTTLE_TOO_LONG", "편지가 너무 깁니다."),
+        BottleError::ContainsMention => ApiError::new(
+            status,
+            "BOTTLE_HAS_MENTION",
+            "편지에 멘션을 넣을 수 없습니다.",
+        ),
+        BottleError::ContainsLink => {
+            ApiError::new(status, "BOTTLE_HAS_LINK", "편지에 링크를 넣을 수 없습니다.")
         }
     }
 }
