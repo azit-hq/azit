@@ -1,3 +1,4 @@
+pub mod game;
 pub mod idempotency;
 pub mod wallet;
 
