@@ -3,7 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from azit_bot.api import ApiError, AzitClient, CheckinResult, LedgerItem
-from azit_bot.config import Settings
+from azit_bot.currency import Currency
 
 # Discord 정수 옵션의 최댓값(2^53 - 1)입니다. 넘으면 명령어 등록이 400으로 실패합니다.
 DISCORD_MAX_INT = 2**53 - 1
@@ -17,9 +17,9 @@ _ = app_commands.locale_str
 class Wallet(commands.Cog):
     """지갑 명령어"""
 
-    def __init__(self, api: AzitClient, settings: Settings) -> None:
+    def __init__(self, api: AzitClient, currency: Currency) -> None:
         self.api = api
-        self.settings = settings
+        self.currency = currency
 
     @app_commands.command(name=_("ping"), description=_("Check that the bot is alive"))
     async def ping(self, interaction: discord.Interaction) -> None:
@@ -29,6 +29,7 @@ class Wallet(commands.Cog):
     async def wallet(self, interaction: discord.Interaction) -> None:
         try:
             wallet = await self.api.wallet(interaction.user.id)
+            await self.currency.refresh(interaction.user.id)
         except ApiError as err:
             await _reply_error(interaction, err)
             return
@@ -40,6 +41,7 @@ class Wallet(commands.Cog):
     async def checkin(self, interaction: discord.Interaction) -> None:
         try:
             result = await self.api.checkin(interaction.user.id, str(interaction.id))
+            await self.currency.refresh(interaction.user.id)
         except ApiError as err:
             await _reply_error(interaction, err)
             return
@@ -58,6 +60,7 @@ class Wallet(commands.Cog):
             result = await self.api.transfer(
                 interaction.user.id, str(interaction.id), user.id, amount, user.bot
             )
+            await self.currency.refresh(interaction.user.id)
         except ApiError as err:
             await _reply_error(interaction, err)
             return
@@ -77,6 +80,7 @@ class Wallet(commands.Cog):
     ) -> None:
         try:
             page = await self.api.ledger(interaction.user.id, count)
+            await self.currency.refresh(interaction.user.id)
         except ApiError as err:
             await _reply_error(interaction, err)
             return
@@ -95,8 +99,7 @@ class Wallet(commands.Cog):
         return f"출석했습니다! {reward}을 받았습니다. {balance}"
 
     def format_amount(self, amount: int) -> str:
-        """금액을 화폐 단위와 함께 표시합니다. (예: 1,234톨)"""
-        return f"{amount:,}{self.settings.currency_unit}"
+        return self.currency.format(amount)
 
     def format_entry(self, entry: LedgerItem) -> str:
         """거래 내역 한 줄을 표시합니다."""

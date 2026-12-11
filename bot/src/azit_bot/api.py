@@ -88,6 +88,13 @@ class Inventory(BaseModel):
     entries: list[InventoryEntry]
 
 
+class CurrencyInfo(BaseModel):
+    """화폐 이름과 단위"""
+
+    name: str
+    unit: str
+
+
 class ApiError(Exception):
     """API가 거부했거나 호출에 실패한 경우. `message`는 사용자에게 그대로 보여 줍니다."""
 
@@ -126,6 +133,9 @@ class AzitClient:
 
     async def inventory(self, user_id: int) -> Inventory:
         return await self._request(Inventory, "GET", "/v1/me/inventory", user_id)
+
+    async def currency(self, user_id: int) -> CurrencyInfo:
+        return await self._request(CurrencyInfo, "GET", "/v1/settings/currency", user_id)
 
     async def checkin(self, user_id: int, idempotency_key: str) -> CheckinResult:
         return await self._request(

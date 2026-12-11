@@ -15,5 +15,3 @@ class Settings(BaseSettings):
     azit_api_url: str = Field(pattern=r"^https?://")
     azit_service_key: SecretStr = Field(min_length=MIN_SERVICE_KEY_LEN)
     discord_dev_guild_id: int | None = None
-    currency_name: str = "쌀"
-    currency_unit: str = "톨"
