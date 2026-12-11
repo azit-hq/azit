@@ -36,6 +36,8 @@ mod tests {
         LedgerSettings, TransferSettings,
     };
 
+    use azit_core::fishing_settings::FishingSettings;
+
     use super::*;
 
     fn entries(rows: &[Setting]) -> impl Iterator<Item = (&str, &str)> {
@@ -71,6 +73,10 @@ mod tests {
         assert_eq!(
             IdempotencySettings::from_entries(entries(&rows)),
             Ok(IdempotencySettings::default())
+        );
+        assert_eq!(
+            FishingSettings::from_entries(entries(&rows)),
+            Ok(FishingSettings::default())
         );
     }
 

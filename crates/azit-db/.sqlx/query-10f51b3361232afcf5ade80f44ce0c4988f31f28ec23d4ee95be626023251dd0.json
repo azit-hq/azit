@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bottles SET is_deleted = TRUE WHERE id = $1 AND NOT is_deleted",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10f51b3361232afcf5ade80f44ce0c4988f31f28ec23d4ee95be626023251dd0"
+}

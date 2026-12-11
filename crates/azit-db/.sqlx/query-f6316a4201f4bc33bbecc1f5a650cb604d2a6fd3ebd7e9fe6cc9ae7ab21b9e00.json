@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT aquarium_level FROM fishers WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "aquarium_level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fishers",
+            "name": "aquarium_level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f6316a4201f4bc33bbecc1f5a650cb604d2a6fd3ebd7e9fe6cc9ae7ab21b9e00"
+}

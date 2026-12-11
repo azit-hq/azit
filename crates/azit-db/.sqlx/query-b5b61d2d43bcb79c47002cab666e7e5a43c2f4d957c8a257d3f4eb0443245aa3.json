@@ -1,0 +1,149 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status, species_id, length, value, bite_at, shown_at, window_ms, expires_at,\n                bottle_id, bottle_gift, duel_id\n         FROM fishing_casts WHERE id = $1 AND user_id = $2\n         FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "species_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "species_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "length"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "bite_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "bite_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "shown_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "shown_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "window_ms",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "window_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "bottle_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "bottle_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "bottle_gift",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "bottle_gift"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "duel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "duel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "b5b61d2d43bcb79c47002cab666e7e5a43c2f4d957c8a257d3f4eb0443245aa3"
+}

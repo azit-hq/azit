@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sold_raw FROM fishing_daily WHERE user_id = $1 AND day = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sold_raw",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_daily",
+            "name": "sold_raw"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "33e111b8d3dc7bb3b97aca65d926ec521a14ce01d9c99a9920ddb5d6ce0d8dee"
+}

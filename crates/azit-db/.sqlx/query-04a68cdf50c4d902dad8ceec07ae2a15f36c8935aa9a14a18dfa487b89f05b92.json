@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE fishing_duels SET status = 'active', ends_at = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "04a68cdf50c4d902dad8ceec07ae2a15f36c8935aa9a14a18dfa487b89f05b92"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.item_id FROM inventories v\n             JOIN fish_species f ON f.item_id = v.item_id\n             WHERE v.user_id = $1\n             ORDER BY v.item_id, v.variant\n             FOR UPDATE OF v",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "89a71a2c8663af1d22379cc5097af0bb61d85b6c5ce71cb8c9c07fc114dd6542"
+}

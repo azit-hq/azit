@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT storage_level, aquarium_level FROM fishers WHERE user_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "storage_level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fishers",
+            "name": "storage_level"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "aquarium_level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fishers",
+            "name": "aquarium_level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d7221b893503908bc27fd25f6693fd5bb8159736b0c497c3c3f138e13e0f2f9a"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.variant FROM inventories v\n         JOIN items i ON i.id = v.item_id\n         WHERE v.user_id = $1 AND i.key = $2 AND v.quantity > 0\n         ORDER BY v.variant DESC\n         LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "variant",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "variant"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5d1f2ac840efefb6fbd65c8e6bf5d2c0ca28848540dfcb9e1a48be4da36a34ab"
+}

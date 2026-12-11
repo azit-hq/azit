@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, max_length, max_length_at FROM fish_dex\n         WHERE species_id = $1\n         ORDER BY max_length DESC, max_length_at, user_id\n         LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fish_dex",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "max_length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fish_dex",
+            "name": "max_length"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max_length_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fish_dex",
+            "name": "max_length_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e487fb8e9ddbc411287590e2187a357bdb7e5642168b156d9c8ae387b90bec1f"
+}

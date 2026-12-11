@@ -63,7 +63,12 @@ async fn grant(pool: &PgPool, item: ItemId, quantity: i64) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn items_lists_active_catalog(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    // 마이그레이션이 넣은 아이템은 빼고 확인합니다.
+    sqlx::query("UPDATE items SET is_active = FALSE")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let rod = create(&pool, "test_rod", Some(1)).await;
     let hidden = create(&pool, "hidden", None).await;
     sqlx::query("UPDATE items SET is_active = FALSE WHERE id = $1")
         .bind(hidden.0)
@@ -77,8 +82,8 @@ async fn items_lists_active_catalog(pool: PgPool) {
         body,
         json!({ "items": [{
             "id": rod.0,
-            "key": "fishing_rod",
-            "name": "fishing_rod",
+            "key": "test_rod",
+            "name": "test_rod",
             "description": "설명",
             "max_stack": 1,
             "is_active": true,

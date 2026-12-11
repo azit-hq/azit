@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT storage_level FROM fishers WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "storage_level",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fishers",
+            "name": "storage_level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "732d3d7fd73ea9f3a8bce545d0305e9f4382ce7c63ad4664f6a9f7f444c19dd7"
+}

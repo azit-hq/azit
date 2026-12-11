@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE fishing_duels SET\n             challenger_casts = challenger_casts + CASE WHEN challenger_id = $2 THEN 1 ELSE 0 END,\n             opponent_casts = opponent_casts + CASE WHEN opponent_id = $2 THEN 1 ELSE 0 END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21f7a479385cb81cb368b068a01d7aa7c27e7aa87a1ee14369e0aa7ac4c5b657"
+}

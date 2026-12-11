@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE fishing_duels SET status = 'expired'\n         WHERE status = 'pending' AND accept_by < $2\n           AND (challenger_id = $1 OR opponent_id = $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e8966b6d2405bd1d0fb28f5032a37fb24493a2b0fb1f787682d04c33e69e90ac"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE fishing_casts SET status = 'abandoned', resolved_at = $2\n         WHERE user_id = $1 AND status = 'active'\n         RETURNING duel_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "duel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "fishing_casts",
+            "name": "duel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "2ae0763097c8fcbdd2ebcb1d3a979e69e615ba4dae1ab07f70822a7b536b554d"
+}

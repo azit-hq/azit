@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.id FROM bottles b\n         WHERE b.found_by IS NULL AND NOT b.is_deleted AND b.thrower_id <> $1\n           AND NOT EXISTS (\n               SELECT 1 FROM fishing_casts c WHERE c.bottle_id = b.id AND c.status = 'active'\n           )\n         ORDER BY b.id\n         LIMIT 1\n         FOR UPDATE SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "bottles",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8908f4a1daf9e64f6ee154f4a96681d57f4305e903cc2cfcd0ab227d57aae965"
+}
