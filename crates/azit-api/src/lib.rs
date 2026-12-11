@@ -9,9 +9,9 @@ mod settings;
 pub mod state;
 
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 
-use crate::routes::{game, health, inventory, platform, wallet};
+use crate::routes::{fishing, fishing_social, game, health, inventory, platform, wallet};
 use crate::state::AppState;
 
 /// 봇이 쓰는 internal 라우터를 만듭니다.
@@ -27,5 +27,50 @@ pub fn internal_router(state: AppState) -> Router {
         .route("/v1/items", get(inventory::get_items))
         .route("/v1/me/inventory", get(inventory::get_inventory))
         .route("/v1/settings/currency", get(platform::get_currency))
+        .route("/v1/fishing/casts", post(fishing::cast))
+        .route("/v1/fishing/casts/{cast_id}/shown", post(fishing::shown))
+        .route("/v1/fishing/casts/{cast_id}/reel", post(fishing::reel))
+        .route("/v1/fishing/storage", get(fishing::get_storage))
+        .route(
+            "/v1/fishing/storage/upgrade",
+            post(fishing::upgrade_storage),
+        )
+        .route("/v1/fishing/sell", post(fishing::sell))
+        .route("/v1/fishing/rod/enhance", post(fishing::enhance_rod))
+        .route(
+            "/v1/fishing/aquarium",
+            get(fishing::get_aquarium).post(fishing::put_in_aquarium),
+        )
+        .route(
+            "/v1/fishing/aquarium/expand",
+            post(fishing::expand_aquarium),
+        )
+        .route(
+            "/v1/fishing/aquarium/{id}/take",
+            post(fishing::take_from_aquarium),
+        )
+        .route("/v1/fishing/spots", get(fishing::get_spots))
+        .route("/v1/fishing/spots/{key}/unlock", post(fishing::unlock_spot))
+        .route("/v1/fishing/dex", get(fishing::get_dex))
+        .route(
+            "/v1/fishing/species/{species_id}/ranking",
+            get(fishing::get_ranking),
+        )
+        .route("/v1/fishing/today", get(fishing::get_today))
+        .route("/v1/fishing/bottles", post(fishing_social::throw_bottle))
+        .route(
+            "/v1/fishing/bottles/{id}",
+            delete(fishing_social::delete_bottle),
+        )
+        .route("/v1/fishing/duels", post(fishing_social::challenge))
+        .route("/v1/fishing/duels/latest", get(fishing_social::latest_duel))
+        .route(
+            "/v1/fishing/duels/{duel_id}/accept",
+            post(fishing_social::accept),
+        )
+        .route(
+            "/v1/fishing/duels/{duel_id}/decline",
+            post(fishing_social::decline),
+        )
         .with_state(state)
 }

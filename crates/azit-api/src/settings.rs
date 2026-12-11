@@ -1,5 +1,8 @@
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgConnection;
 
+use azit_core::checkin::checkin_day;
+use azit_core::fishing_settings::FishingSettings;
 use azit_core::settings::{
     CheckinSettings, CoinflipSettings, CurrencySettings, IdempotencySettings, LedgerSettings,
     TransferSettings,
@@ -38,6 +41,19 @@ pub(crate) async fn ledger(conn: &mut PgConnection) -> Result<LedgerSettings, Ap
 pub(crate) async fn idempotency(conn: &mut PgConnection) -> Result<IdempotencySettings, ApiError> {
     let rows = settings::load_all(conn).await?;
     Ok(IdempotencySettings::from_entries(entries(&rows))?)
+}
+
+pub(crate) async fn fishing(conn: &mut PgConnection) -> Result<FishingSettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(FishingSettings::from_entries(entries(&rows))?)
+}
+
+/// 출석과 같은 하루 경계로 오늘 날짜를 구합니다.
+pub(crate) async fn today(
+    conn: &mut PgConnection,
+    now: DateTime<Utc>,
+) -> Result<NaiveDate, ApiError> {
+    Ok(checkin_day(now, checkin(conn).await?.day_offset))
 }
 
 fn entries(rows: &[Setting]) -> impl Iterator<Item = (&str, &str)> {

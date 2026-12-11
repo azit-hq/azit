@@ -2,7 +2,7 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use crate::error::{ErrorBody, ErrorDetail};
-use crate::routes::{game, inventory, platform, wallet};
+use crate::routes::{fishing, fishing_social, game, inventory, platform, wallet};
 
 /// internal API의 OpenAPI 문서
 #[derive(OpenApi)]
@@ -16,7 +16,29 @@ use crate::routes::{game, inventory, platform, wallet};
         game::coinflip,
         inventory::get_items,
         inventory::get_inventory,
-        platform::get_currency
+        platform::get_currency,
+        fishing::cast,
+        fishing::shown,
+        fishing::reel,
+        fishing::get_storage,
+        fishing::upgrade_storage,
+        fishing::sell,
+        fishing::enhance_rod,
+        fishing::get_aquarium,
+        fishing::put_in_aquarium,
+        fishing::expand_aquarium,
+        fishing::take_from_aquarium,
+        fishing::get_spots,
+        fishing::unlock_spot,
+        fishing::get_dex,
+        fishing::get_ranking,
+        fishing::get_today,
+        fishing_social::throw_bottle,
+        fishing_social::delete_bottle,
+        fishing_social::challenge,
+        fishing_social::latest_duel,
+        fishing_social::accept,
+        fishing_social::decline
     ),
     components(schemas(ErrorBody, ErrorDetail)),
     modifiers(&ServiceKey),
@@ -24,6 +46,7 @@ use crate::routes::{game, inventory, platform, wallet};
         (name = "wallet", description = "지갑"),
         (name = "game", description = "게임"),
         (name = "inventory", description = "인벤토리"),
+        (name = "fishing", description = "낚시"),
         (name = "platform", description = "운영 설정")
     )
 )]
