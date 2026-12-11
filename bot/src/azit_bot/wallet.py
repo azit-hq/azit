@@ -8,7 +8,7 @@ from azit_bot.currency import Currency
 # Discord 정수 옵션의 최댓값(2^53 - 1)입니다. 넘으면 명령어 등록이 400으로 실패합니다.
 DISCORD_MAX_INT = 2**53 - 1
 MAX_TRANSFER_AMOUNT = DISCORD_MAX_INT
-DEFAULT_LEDGER_COUNT = 10
+# 한 줄이 70자 안팎이라 Discord 메시지 한도(2000자)를 넘지 않는 개수입니다.
 MAX_LEDGER_COUNT = 25
 
 _ = app_commands.locale_str
@@ -76,7 +76,7 @@ class Wallet(commands.Cog):
     async def ledger(
         self,
         interaction: discord.Interaction,
-        count: app_commands.Range[int, 1, MAX_LEDGER_COUNT] = DEFAULT_LEDGER_COUNT,
+        count: app_commands.Range[int, 1, MAX_LEDGER_COUNT] | None = None,
     ) -> None:
         try:
             page = await self.api.ledger(interaction.user.id, count)
@@ -87,7 +87,7 @@ class Wallet(commands.Cog):
         if not page.entries:
             await interaction.response.send_message("거래 내역이 없습니다.", ephemeral=True)
             return
-        lines = [self.format_entry(entry) for entry in page.entries]
+        lines = [self.format_entry(entry) for entry in page.entries[:MAX_LEDGER_COUNT]]
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     def format_checkin(self, result: CheckinResult) -> str:
