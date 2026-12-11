@@ -2,7 +2,7 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use crate::error::{ErrorBody, ErrorDetail};
-use crate::routes::{game, wallet};
+use crate::routes::{game, inventory, wallet};
 
 /// internal API의 OpenAPI 문서
 #[derive(OpenApi)]
@@ -13,11 +13,17 @@ use crate::routes::{game, wallet};
         wallet::get_ledger,
         wallet::checkin,
         wallet::transfer,
-        game::coinflip
+        game::coinflip,
+        inventory::get_items,
+        inventory::get_inventory
     ),
     components(schemas(ErrorBody, ErrorDetail)),
     modifiers(&ServiceKey),
-    tags((name = "wallet", description = "지갑"), (name = "game", description = "게임"))
+    tags(
+        (name = "wallet", description = "지갑"),
+        (name = "game", description = "게임"),
+        (name = "inventory", description = "인벤토리")
+    )
 )]
 pub struct ApiDoc;
 
