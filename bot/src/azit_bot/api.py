@@ -137,21 +137,21 @@ class AzitClient:
         await self._http.aclose()
 
     async def wallet(self, user_id: int) -> Wallet:
-        return await self._request(Wallet, "GET", "/v1/me/wallet", user_id)
+        return await self.request(Wallet, "GET", "/v1/me/wallet", user_id)
 
     async def ledger(self, user_id: int, limit: int | None = None) -> LedgerPage:
         """`limit`이 없으면 API 운영 설정의 기본 개수만큼 가져옵니다."""
         params = None if limit is None else {"limit": limit}
-        return await self._request(LedgerPage, "GET", "/v1/me/ledger", user_id, params=params)
+        return await self.request(LedgerPage, "GET", "/v1/me/ledger", user_id, params=params)
 
     async def inventory(self, user_id: int) -> Inventory:
-        return await self._request(Inventory, "GET", "/v1/me/inventory", user_id)
+        return await self.request(Inventory, "GET", "/v1/me/inventory", user_id)
 
     async def currency(self, user_id: int) -> CurrencyInfo:
-        return await self._request(CurrencyInfo, "GET", "/v1/settings/currency", user_id)
+        return await self.request(CurrencyInfo, "GET", "/v1/settings/currency", user_id)
 
     async def checkin(self, user_id: int, idempotency_key: str) -> CheckinResult:
-        return await self._request(
+        return await self.request(
             CheckinResult, "POST", "/v1/me/checkin", user_id, idempotency_key=idempotency_key
         )
 
@@ -164,7 +164,7 @@ class AzitClient:
         to_is_bot: bool,
     ) -> TransferResult:
         body = {"to_user_id": str(to_user_id), "amount": amount, "to_is_bot": to_is_bot}
-        return await self._request(
+        return await self.request(
             TransferResult,
             "POST",
             "/v1/transfers",
@@ -176,7 +176,7 @@ class AzitClient:
     async def coinflip(
         self, user_id: int, idempotency_key: str, choice: Side, bet: Bet
     ) -> CoinflipResult:
-        return await self._request(
+        return await self.request(
             CoinflipResult,
             "POST",
             "/v1/games/coinflip",
@@ -185,7 +185,7 @@ class AzitClient:
             json={"choice": choice, "bet": bet},
         )
 
-    async def _request[T: BaseModel](
+    async def request[T: BaseModel](
         self,
         model: type[T],
         method: str,
@@ -196,6 +196,26 @@ class AzitClient:
         params: dict[str, int] | None = None,
         json: dict[str, object] | None = None,
     ) -> T:
+        """API를 부르고 응답 본문을 `model`로 읽습니다."""
+        response = await self._send(method, path, user_id, idempotency_key, params, json)
+        try:
+            return model.model_validate_json(response.content)
+        except ValidationError as err:
+            raise ApiError("INVALID_RESPONSE", UNAVAILABLE_MESSAGE) from err
+
+    async def request_no_content(self, method: str, path: str, user_id: int) -> None:
+        """응답 본문이 없는 API를 부릅니다."""
+        await self._send(method, path, user_id, None, None, None)
+
+    async def _send(
+        self,
+        method: str,
+        path: str,
+        user_id: int,
+        idempotency_key: str | None,
+        params: dict[str, int] | None,
+        json: dict[str, object] | None,
+    ) -> httpx.Response:
         headers = {"X-Azit-Act-As": str(user_id)}
         if idempotency_key is not None:
             headers["Idempotency-Key"] = idempotency_key
@@ -205,12 +225,8 @@ class AzitClient:
             )
         except httpx.HTTPError as err:
             raise ApiError("UNAVAILABLE", UNAVAILABLE_MESSAGE) from err
-
         if response.is_success:
-            try:
-                return model.model_validate_json(response.content)
-            except ValidationError as err:
-                raise ApiError("INVALID_RESPONSE", UNAVAILABLE_MESSAGE) from err
+            return response
         raise _error_from(response)
 
 
