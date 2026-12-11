@@ -2,7 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from azit_bot.api import ApiError, AzitClient, LedgerItem
+from azit_bot.api import ApiError, AzitClient, CheckinResult, LedgerItem
 from azit_bot.config import Settings
 
 # Discord 정수 옵션의 최댓값(2^53 - 1)입니다. 넘으면 명령어 등록이 400으로 실패합니다.
@@ -43,10 +43,7 @@ class Wallet(commands.Cog):
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        await interaction.response.send_message(
-            f"출석했습니다! {self.format_amount(result.reward)}을 받았습니다. "
-            f"잔액: {self.format_amount(result.balance)}"
-        )
+        await interaction.response.send_message(self.format_checkin(result))
 
     @app_commands.command(name=_("transfer"), description=_("Send money to another member"))
     @app_commands.describe(user=_("Member to receive the money"), amount=_("Amount to send"))
@@ -88,6 +85,14 @@ class Wallet(commands.Cog):
             return
         lines = [self.format_entry(entry) for entry in page.entries]
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    def format_checkin(self, result: CheckinResult) -> str:
+        """출석 결과를 표시합니다."""
+        reward = self.format_amount(result.reward)
+        balance = f"잔액: {self.format_amount(result.balance)}"
+        if result.bonus:
+            return f"🎉 보너스 당첨! 출석 보상으로 {reward}을 받았습니다. {balance}"
+        return f"출석했습니다! {reward}을 받았습니다. {balance}"
 
     def format_amount(self, amount: int) -> str:
         """금액을 화폐 단위와 함께 표시합니다. (예: 1,234톨)"""
