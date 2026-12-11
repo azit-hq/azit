@@ -1,6 +1,6 @@
 use sqlx::PgConnection;
 
-use azit_core::settings::{CheckinSettings, CoinflipSettings};
+use azit_core::settings::{CheckinSettings, CoinflipSettings, CurrencySettings};
 use azit_db::settings::{self, Setting};
 
 use crate::error::ApiError;
@@ -15,6 +15,11 @@ pub(crate) async fn checkin(conn: &mut PgConnection) -> Result<CheckinSettings, 
 pub(crate) async fn coinflip(conn: &mut PgConnection) -> Result<CoinflipSettings, ApiError> {
     let rows = settings::load_all(conn).await?;
     Ok(CoinflipSettings::from_entries(entries(&rows))?)
+}
+
+pub(crate) async fn currency(conn: &mut PgConnection) -> Result<CurrencySettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(CurrencySettings::from_entries(entries(&rows))?)
 }
 
 fn entries(rows: &[Setting]) -> impl Iterator<Item = (&str, &str)> {
