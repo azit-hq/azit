@@ -10,7 +10,8 @@ use azit_api::internal_router;
 use azit_api::state::AppState;
 use azit_core::settings::{
     CHECKIN_BONUS, CHECKIN_BONUS_BPS, CHECKIN_REWARD_MAX, CHECKIN_REWARD_MIN,
-    CHECKIN_REWARD_MULTIPLE, COINFLIP_BET_MAX, COINFLIP_LOSS_DIVISOR_MIN,
+    CHECKIN_REWARD_MULTIPLE, COINFLIP_BET_MAX, COINFLIP_LOSS_DIVISOR_MIN, CURRENCY_NAME,
+    CURRENCY_UNIT,
 };
 use azit_db::settings;
 
@@ -370,4 +371,20 @@ async fn coinflip_rejects_invalid_rules(pool: PgPool) {
     let reply = post(&app, "/v1/games/coinflip", ALICE, "g1", bet).await;
     assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(balance(&app, ALICE).await, CHECKIN_REWARD);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn currency_follows_settings(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    let reply = get(&app, "/v1/settings/currency", ALICE).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.body, json!({ "name": "쌀", "unit": "톨" }));
+
+    set_settings(&pool, &[(CURRENCY_NAME, "보리"), (CURRENCY_UNIT, "알")]).await;
+    let reply = get(&app, "/v1/settings/currency", ALICE).await;
+    assert_eq!(reply.body, json!({ "name": "보리", "unit": "알" }));
+
+    set_settings(&pool, &[(CURRENCY_UNIT, "")]).await;
+    let reply = get(&app, "/v1/settings/currency", ALICE).await;
+    assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
 }
