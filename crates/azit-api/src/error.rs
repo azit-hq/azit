@@ -132,6 +132,10 @@ impl From<CheckinError> for ApiError {
                 tracing::error!("invalid checkin reward configuration");
                 ApiError::INTERNAL
             }
+            CheckinError::InvalidRewardRules => {
+                tracing::error!("invalid checkin reward rules");
+                ApiError::INTERNAL
+            }
             CheckinError::BalanceOverflow => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "BALANCE_OVERFLOW",

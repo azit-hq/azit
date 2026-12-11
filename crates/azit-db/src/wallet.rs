@@ -2,7 +2,9 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use azit_core::checkin::{self, Checkin, CheckinError, DEFAULT_CHECKIN_REWARD, DEFAULT_DAY_OFFSET};
+use azit_core::checkin::{
+    self, Checkin, CheckinError, CheckinReward, CheckinRng, DEFAULT_DAY_OFFSET,
+};
 use azit_core::ledger::{LedgerEntry, LedgerReason};
 use azit_core::user::UserId;
 use azit_core::wallet::{self, Transfer, TransferEntries, TransferError};
@@ -93,11 +95,13 @@ pub async fn transfer(
 
 /// 출석을 처리합니다. 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
 ///
-/// 하루 경계와 보상은 아직 운영 설정이 없어 Core 기본값을 씁니다.
+/// 하루 경계는 아직 운영 설정이 없어 Core 기본값을 씁니다.
 pub async fn checkin(
     conn: &mut PgConnection,
     user: UserId,
     now: DateTime<Utc>,
+    rules: &CheckinReward,
+    rng: &mut (impl CheckinRng + Send),
 ) -> Result<Checkin, WalletError<CheckinError>> {
     ensure_user(conn, user, false).await?;
     let balance = lock_wallet(conn, user).await?;
@@ -114,7 +118,8 @@ pub async fn checkin(
         DEFAULT_DAY_OFFSET,
         last_checkin_at,
         balance,
-        DEFAULT_CHECKIN_REWARD,
+        rules,
+        rng,
     )
     .map_err(WalletError::Rule)?;
 

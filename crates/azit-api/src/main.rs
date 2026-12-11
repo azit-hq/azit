@@ -11,6 +11,7 @@ use tracing_subscriber::EnvFilter;
 use azit_api::config::Config;
 use azit_api::internal_router;
 use azit_api::state::AppState;
+use azit_core::checkin::DEFAULT_CHECKIN_REWARD;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -51,6 +52,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let app = internal_router(AppState {
         pool,
         service_key: config.service_key.into(),
+        checkin_reward: DEFAULT_CHECKIN_REWARD,
     });
 
     let listener = TcpListener::bind(config.internal_addr).await?;

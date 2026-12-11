@@ -1,10 +1,14 @@
+mod common;
+
 use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 
-use azit_core::checkin::{CheckinError, DEFAULT_CHECKIN_REWARD};
+use azit_core::checkin::CheckinError;
 use azit_core::user::UserId;
 use azit_core::wallet::TransferError;
 use azit_db::wallet::{self, WalletError};
+
+use common::CHECKIN_REWARD;
 
 const ALICE: UserId = UserId(1);
 const BOB: UserId = UserId(2);
@@ -19,7 +23,7 @@ async fn fund(pool: &PgPool, user: UserId, days: i64) {
     let start = utc("2026-12-01T03:00:00Z");
     for day in 0..days {
         let mut tx = pool.begin().await.unwrap();
-        wallet::checkin(&mut tx, user, start + Duration::days(day))
+        common::checkin(&mut tx, user, start + Duration::days(day))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -76,14 +80,14 @@ async fn assert_invariants(pool: &PgPool) {
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn checkin_pays_reward_once_per_kst_day(pool: PgPool) {
     let mut tx = pool.begin().await.unwrap();
-    let first = wallet::checkin(&mut tx, ALICE, utc("2026-12-06T03:00:00Z"))
+    let first = common::checkin(&mut tx, ALICE, utc("2026-12-06T03:00:00Z"))
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(first.entry.balance_after, DEFAULT_CHECKIN_REWARD);
+    assert_eq!(first.entry.balance_after, CHECKIN_REWARD);
 
     let mut tx = pool.begin().await.unwrap();
-    let again = wallet::checkin(&mut tx, ALICE, utc("2026-12-06T14:59:59Z")).await;
+    let again = common::checkin(&mut tx, ALICE, utc("2026-12-06T14:59:59Z")).await;
     assert!(matches!(
         again,
         Err(WalletError::Rule(CheckinError::AlreadyCheckedIn))
@@ -91,14 +95,14 @@ async fn checkin_pays_reward_once_per_kst_day(pool: PgPool) {
     tx.rollback().await.unwrap();
 
     let mut tx = pool.begin().await.unwrap();
-    wallet::checkin(&mut tx, ALICE, utc("2026-12-06T15:00:00Z"))
+    common::checkin(&mut tx, ALICE, utc("2026-12-06T15:00:00Z"))
         .await
         .unwrap();
     tx.commit().await.unwrap();
 
     assert_eq!(
         wallet::balance(&pool, ALICE).await.unwrap(),
-        2 * DEFAULT_CHECKIN_REWARD
+        2 * CHECKIN_REWARD
     );
     assert_invariants(&pool).await;
 }
@@ -111,7 +115,7 @@ async fn concurrent_checkins_pay_once(pool: PgPool) {
             let pool = pool.clone();
             tokio::spawn(async move {
                 let mut tx = pool.begin().await?;
-                wallet::checkin(&mut tx, ALICE, now).await?;
+                common::checkin(&mut tx, ALICE, now).await?;
                 tx.commit().await?;
                 Ok::<_, WalletError<CheckinError>>(())
             })
@@ -128,10 +132,7 @@ async fn concurrent_checkins_pay_once(pool: PgPool) {
     }
 
     assert_eq!(succeeded, 1);
-    assert_eq!(
-        wallet::balance(&pool, ALICE).await.unwrap(),
-        DEFAULT_CHECKIN_REWARD
-    );
+    assert_eq!(wallet::balance(&pool, ALICE).await.unwrap(), CHECKIN_REWARD);
 }
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
@@ -194,6 +195,6 @@ async fn concurrent_transfers_never_go_negative(pool: PgPool) {
     assert!(succeeded > 0);
     let total =
         wallet::balance(&pool, ALICE).await.unwrap() + wallet::balance(&pool, BOB).await.unwrap();
-    assert_eq!(total, 6 * DEFAULT_CHECKIN_REWARD);
+    assert_eq!(total, 6 * CHECKIN_REWARD);
     assert_invariants(&pool).await;
 }

@@ -1,20 +1,19 @@
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
-use rand::rngs::StdRng;
-use rand::{RngExt, make_rng};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use azit_core::coinflip::{CoinSide, CoinflipRng};
+use azit_core::coinflip::CoinSide;
 use azit_core::game::BetAmount;
 use azit_db::game;
 
 use crate::auth::Actor;
 use crate::error::ApiError;
 use crate::idempotency::{self, IdempotencyKey};
+use crate::rng::OsSeededRng;
 use crate::routes::wallet::{ActAsHeader, IdempotencyKeyHeader, to_value};
 use crate::state::AppState;
 
@@ -100,7 +99,7 @@ pub async fn coinflip(
         &key,
         &hash,
         async |conn: &mut PgConnection| {
-            let mut rng = OsSeededRng(make_rng());
+            let mut rng = OsSeededRng::new();
             let record = game::coinflip(conn, user, amount, choice, &mut rng).await?;
             let round = record.round;
             let balance = round
@@ -122,23 +121,6 @@ pub async fn coinflip(
 }
 
 const COINFLIP_ROUTE: &str = "POST /v1/games/coinflip";
-
-/// OS 엔트로피로 시드한 CSPRNG
-struct OsSeededRng(StdRng);
-
-impl CoinflipRng for OsSeededRng {
-    fn flip(&mut self) -> CoinSide {
-        if self.0.random::<bool>() {
-            CoinSide::Heads
-        } else {
-            CoinSide::Tails
-        }
-    }
-
-    fn loss_divisor(&mut self, max: u32) -> u32 {
-        self.0.random_range(1..=max.max(1))
-    }
-}
 
 fn core_side(side: Side) -> CoinSide {
     match side {
