@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO fishing_daily (user_id, day, todays_fish_claimed) VALUES ($1, $2, TRUE)\n         ON CONFLICT (user_id, day) DO UPDATE SET todays_fish_claimed = TRUE\n         WHERE NOT fishing_daily.todays_fish_claimed\n         RETURNING todays_fish_claimed",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "todays_fish_claimed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "fishing_daily",
+            "name": "todays_fish_claimed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e661e63a5e42bdbebdb8c2eab79770acde9c1fce691386efdf9c30711f6c22fc"
+}

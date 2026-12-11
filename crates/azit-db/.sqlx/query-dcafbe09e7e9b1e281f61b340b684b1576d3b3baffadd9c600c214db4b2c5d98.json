@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, species_id, length, placed_at FROM aquarium_fish\n         WHERE user_id = $1 ORDER BY placed_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "aquarium_fish",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "species_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "aquarium_fish",
+            "name": "species_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "aquarium_fish",
+            "name": "length"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "placed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "aquarium_fish",
+            "name": "placed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "dcafbe09e7e9b1e281f61b340b684b1576d3b3baffadd9c600c214db4b2c5d98"
+}

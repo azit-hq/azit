@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.item_id AS species_id,\n                  mine.caught_count AS \"caught_count?\",\n                  mine.max_length AS \"max_length?\",\n                  mine.first_caught_at AS \"first_caught_at?\",\n                  coalesce((SELECT sum(d.caught_count) FROM fish_dex d\n                            WHERE d.species_id = f.item_id), 0)::BIGINT AS \"server_count!\",\n                  (SELECT d.user_id FROM fish_dex d WHERE d.species_id = f.item_id\n                   ORDER BY d.first_caught_at, d.user_id LIMIT 1) AS first_discoverer\n           FROM fish_species f\n           LEFT JOIN fish_dex mine ON mine.species_id = f.item_id AND mine.user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "species_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "caught_count?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fish_dex",
+            "name": "caught_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max_length?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fish_dex",
+            "name": "max_length"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "first_caught_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fish_dex",
+            "name": "first_caught_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "server_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "first_discoverer",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "e9b84baf4dd6b96b2ae464413dd7655f7a62d81590691f327535cd08b0b9e826"
+}

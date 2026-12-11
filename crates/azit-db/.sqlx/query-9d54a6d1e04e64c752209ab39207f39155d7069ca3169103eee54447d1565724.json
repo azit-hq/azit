@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO fish_dex\n             (user_id, species_id, caught_count, max_length, max_length_at, first_caught_at)\n         VALUES ($1, $2, 1, $3, $4, $4)\n         ON CONFLICT (user_id, species_id) DO UPDATE SET\n             caught_count = fish_dex.caught_count + 1,\n             max_length_at = CASE WHEN EXCLUDED.max_length > fish_dex.max_length\n                                  THEN EXCLUDED.max_length_at ELSE fish_dex.max_length_at END,\n             max_length = greatest(fish_dex.max_length, EXCLUDED.max_length)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d54a6d1e04e64c752209ab39207f39155d7069ca3169103eee54447d1565724"
+}

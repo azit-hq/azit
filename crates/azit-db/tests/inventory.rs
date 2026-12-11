@@ -21,6 +21,14 @@ async fn create(pool: &PgPool, key: &str, max_stack: Option<i64>) -> Item {
     inventory::create_item(pool, &new).await.unwrap()
 }
 
+/// 마이그레이션이 넣은 아이템을 꺼서 테스트가 만든 아이템만 보이게 합니다.
+async fn hide_seeded_items(pool: &PgPool) {
+    sqlx::query("UPDATE items SET is_active = FALSE")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 async fn grant(pool: &PgPool, user: UserId, item: ItemId, quantity: i64) -> Result<i64, ItemError> {
     let mut tx = pool.begin().await?;
     let entry = inventory::grant(&mut tx, user, item, quantity, GRANT, Uuid::new_v4()).await?;
@@ -67,7 +75,7 @@ async fn assert_invariants(pool: &PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn grant_and_take_update_inventory(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", None).await;
+    let rod = create(&pool, "test_rod", None).await;
 
     assert_eq!(grant(&pool, ALICE, rod.id, 3).await.unwrap(), 3);
     assert_eq!(grant(&pool, ALICE, rod.id, 2).await.unwrap(), 5);
@@ -84,7 +92,7 @@ async fn grant_and_take_update_inventory(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn grant_creates_user_and_wallet(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", None).await;
+    let rod = create(&pool, "test_rod", None).await;
     grant(&pool, ALICE, rod.id, 1).await.unwrap();
     assert_eq!(
         count(&pool, "SELECT count(*) FROM users WHERE id = 1").await,
@@ -98,7 +106,7 @@ async fn grant_creates_user_and_wallet(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn grant_rejects_unknown_or_inactive_item(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", None).await;
+    let rod = create(&pool, "test_rod", None).await;
     sqlx::query("UPDATE items SET is_active = FALSE WHERE id = $1")
         .bind(rod.id.0)
         .execute(&pool)
@@ -116,7 +124,7 @@ async fn grant_rejects_unknown_or_inactive_item(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn grant_respects_max_stack(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    let rod = create(&pool, "test_rod", Some(1)).await;
     grant(&pool, ALICE, rod.id, 1).await.unwrap();
     assert_eq!(
         rule(grant(&pool, ALICE, rod.id, 1).await),
@@ -127,7 +135,7 @@ async fn grant_respects_max_stack(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn take_rejects_more_than_held(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", None).await;
+    let rod = create(&pool, "test_rod", None).await;
     assert_eq!(
         rule(take(&pool, ALICE, rod.id, 1).await),
         InventoryError::InsufficientQuantity
@@ -144,7 +152,8 @@ async fn take_rejects_more_than_held(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn inactive_item_can_still_be_taken_and_listed(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", None).await;
+    hide_seeded_items(&pool).await;
+    let rod = create(&pool, "test_rod", None).await;
     grant(&pool, ALICE, rod.id, 2).await.unwrap();
     sqlx::query("UPDATE items SET is_active = FALSE WHERE id = $1")
         .bind(rod.id.0)
@@ -161,7 +170,7 @@ async fn inactive_item_can_still_be_taken_and_listed(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn used_up_items_are_hidden(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", None).await;
+    let rod = create(&pool, "test_rod", None).await;
     let bait = create(&pool, "bait", None).await;
     grant(&pool, ALICE, rod.id, 1).await.unwrap();
     grant(&pool, ALICE, bait.id, 1).await.unwrap();
@@ -174,7 +183,8 @@ async fn used_up_items_are_hidden(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn active_items_are_listed_in_id_order(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    hide_seeded_items(&pool).await;
+    let rod = create(&pool, "test_rod", Some(1)).await;
     let bait = create(&pool, "bait", None).await;
     assert_eq!(
         inventory::active_items(&pool).await.unwrap(),
@@ -209,7 +219,7 @@ async fn concurrent_takes_never_go_negative(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn concurrent_grants_respect_max_stack(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    let rod = create(&pool, "test_rod", Some(1)).await;
 
     let tasks: Vec<_> = (0..10)
         .map(|_| {
@@ -272,7 +282,7 @@ async fn variants_stack_separately(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn max_stack_counts_all_variants(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    let rod = create(&pool, "test_rod", Some(1)).await;
     grant_v(&pool, ALICE, rod.id, 0, 1).await.unwrap();
     assert_eq!(
         rule(grant_v(&pool, ALICE, rod.id, 3, 1).await),
@@ -282,7 +292,7 @@ async fn max_stack_counts_all_variants(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn concurrent_variant_grants_respect_max_stack(pool: PgPool) {
-    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    let rod = create(&pool, "test_rod", Some(1)).await;
     let handles: Vec<_> = (0..8)
         .map(|variant| {
             let pool = pool.clone();

@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO fishing_casts\n             (id, user_id, spot_id, species_id, length, value, rod_level, started_at,\n              bite_at, window_ms, expires_at, status, bottle_id, bottle_gift, duel_id)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', $12, $13, $14)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Int8",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "db9aafe6f1a6a8b1d72805011fcf21d76d6a09fdadff4f4e9a04ced37397c0b2"
+}

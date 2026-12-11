@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(sum(v.quantity), 0)::BIGINT AS \"held!\"\n           FROM inventories v\n           JOIN fish_species f ON f.item_id = v.item_id\n           WHERE v.user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "held!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "697973e980cfd64fdf57bbb50478df2b057bf96c12afda531b7f0b03ff920c54"
+}

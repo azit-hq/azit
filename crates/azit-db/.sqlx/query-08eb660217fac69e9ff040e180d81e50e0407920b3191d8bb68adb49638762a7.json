@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.key, s.name, s.unlock_cost,\n                  (s.unlock_cost = 0 OR u.user_id IS NOT NULL) AS \"unlocked!\"\n           FROM fishing_spots s\n           LEFT JOIN fisher_spots u ON u.spot_id = s.id AND u.user_id = $1\n           WHERE s.is_active\n           ORDER BY s.sort_order, s.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_spots",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fishing_spots",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fishing_spots",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "unlock_cost",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fishing_spots",
+            "name": "unlock_cost"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "unlocked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "08eb660217fac69e9ff040e180d81e50e0407920b3191d8bb68adb49638762a7"
+}

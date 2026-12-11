@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM aquarium_fish WHERE id = $1 AND user_id = $2\n         RETURNING species_id, length",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "species_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "aquarium_fish",
+            "name": "species_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "aquarium_fish",
+            "name": "length"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "756366a90e06e29ee1334f22cde8dcc3ce64285fff89534ebe44468f38bd88de"
+}

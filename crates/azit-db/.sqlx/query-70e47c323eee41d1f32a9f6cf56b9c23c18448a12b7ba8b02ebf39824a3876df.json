@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.item_id, f.grade, f.min_length, f.max_length, f.price_per_cm_milli,\n                  f.weight, f.length_exponent, f.variant_of, f.is_junk,\n                  i.name, i.description, s.key AS spot_key\n           FROM fish_species f\n           JOIN items i ON i.id = f.item_id\n           JOIN fishing_spots s ON s.id = f.spot_id\n           WHERE f.item_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "grade",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "grade"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "min_length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "min_length"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "max_length",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "max_length"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "price_per_cm_milli",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "price_per_cm_milli"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "weight",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "weight"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "length_exponent",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "length_exponent"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "variant_of",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "variant_of"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "is_junk",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "is_junk"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "spot_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fishing_spots",
+            "name": "key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "70e47c323eee41d1f32a9f6cf56b9c23c18448a12b7ba8b02ebf39824a3876df"
+}
