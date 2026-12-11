@@ -1,5 +1,6 @@
 pub mod game;
 pub mod idempotency;
+pub mod inventory;
 pub mod wallet;
 
 use std::time::Duration;
