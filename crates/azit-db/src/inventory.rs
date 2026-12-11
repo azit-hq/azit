@@ -33,6 +33,8 @@ pub struct NewItem<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InventorySlot {
     pub item: Item,
+    /// 같은 아이템을 나눠 쌓는 값 (예: 물고기 길이)
+    pub variant: i64,
     pub quantity: i64,
 }
 
@@ -64,6 +66,25 @@ pub async fn grant(
     reason: ItemLedgerReason,
     ref_id: Uuid,
 ) -> Result<ItemLedgerEntry, ItemError> {
+    grant_variant(conn, user, item, 0, quantity, reason, ref_id).await
+}
+
+/// 아이템의 한 variant를 지급합니다. 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
+///
+/// 최대 보유 수량은 variant를 모두 더한 수량으로 확인합니다. 거래 내역의 `quantity_after`는
+/// 이 variant의 수량입니다.
+///
+/// # Arguments
+/// - `ref_id`: 같은 작업으로 생긴 거래 내역끼리 공유하는 ID
+pub async fn grant_variant(
+    conn: &mut PgConnection,
+    user: UserId,
+    item: ItemId,
+    variant: i64,
+    quantity: i64,
+    reason: ItemLedgerReason,
+    ref_id: Uuid,
+) -> Result<ItemLedgerEntry, ItemError> {
     // 지급 도중 아이템이 꺼지지 않도록 공유 잠금을 겁니다.
     let row = sqlx::query!(
         "SELECT max_stack, is_active FROM items WHERE id = $1 FOR SHARE",
@@ -76,18 +97,38 @@ pub async fn grant(
     };
 
     ensure_user(conn, user, false).await?;
+    if row.max_stack.is_some() {
+        // 서로 다른 variant를 동시에 지급해도 합계가 최대 보유 수량을 넘지 않도록 유저 단위로 잠급니다.
+        sqlx::query!(
+            "SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE",
+            user.0
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+    }
     sqlx::query!(
-        "INSERT INTO inventories (user_id, item_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        "INSERT INTO inventories (user_id, item_id, variant) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
         user.0,
-        item.0
+        item.0,
+        variant
     )
     .execute(&mut *conn)
     .await?;
-    let held = lock_slot(conn, user, item).await?.unwrap_or(0);
+    let held = lock_slot(conn, user, item, variant).await?.unwrap_or(0);
+    let total = if row.max_stack.is_some() {
+        held_total(conn, user, item).await?
+    } else {
+        held
+    };
 
-    let entry = inventory::grant(user, item, quantity, held, row.max_stack, reason)
+    let checked = inventory::grant(user, item, quantity, total, row.max_stack, reason)
         .map_err(ItemError::Rule)?;
-    apply_entry(conn, &entry, ref_id).await?;
+    let entry = ItemLedgerEntry {
+        quantity_after: held + checked.delta,
+        ..checked
+    };
+    apply_entry(conn, &entry, variant, ref_id).await?;
     Ok(entry)
 }
 
@@ -105,20 +146,37 @@ pub async fn take(
     reason: ItemLedgerReason,
     ref_id: Uuid,
 ) -> Result<ItemLedgerEntry, ItemError> {
-    let held = lock_slot(conn, user, item).await?.unwrap_or(0);
+    take_variant(conn, user, item, 0, quantity, reason, ref_id).await
+}
+
+/// 아이템의 한 variant를 차감합니다. 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
+///
+/// # Arguments
+/// - `ref_id`: 같은 작업으로 생긴 거래 내역끼리 공유하는 ID
+pub async fn take_variant(
+    conn: &mut PgConnection,
+    user: UserId,
+    item: ItemId,
+    variant: i64,
+    quantity: i64,
+    reason: ItemLedgerReason,
+    ref_id: Uuid,
+) -> Result<ItemLedgerEntry, ItemError> {
+    let held = lock_slot(conn, user, item, variant).await?.unwrap_or(0);
     let entry = inventory::take(user, item, quantity, held, reason).map_err(ItemError::Rule)?;
-    apply_entry(conn, &entry, ref_id).await?;
+    apply_entry(conn, &entry, variant, ref_id).await?;
     Ok(entry)
 }
 
-/// 유저가 가진 아이템을 아이템 ID 순으로 조회합니다. 수량이 0인 아이템은 뺍니다.
+/// 유저가 가진 아이템을 아이템 ID·variant 순으로 조회합니다. 수량이 0인 아이템은 뺍니다.
 pub async fn inventory(pool: &PgPool, user: UserId) -> Result<Vec<InventorySlot>, sqlx::Error> {
     let rows = sqlx::query!(
-        "SELECT i.id, i.key, i.name, i.description, i.max_stack, i.is_active, v.quantity
+        "SELECT i.id, i.key, i.name, i.description, i.max_stack, i.is_active,
+                v.variant, v.quantity
          FROM inventories v
          JOIN items i ON i.id = v.item_id
          WHERE v.user_id = $1 AND v.quantity > 0
-         ORDER BY i.id",
+         ORDER BY i.id, v.variant",
         user.0
     )
     .fetch_all(pool)
@@ -135,6 +193,7 @@ pub async fn inventory(pool: &PgPool, user: UserId) -> Result<Vec<InventorySlot>
                 max_stack: row.max_stack,
                 is_active: row.is_active,
             },
+            variant: row.variant,
             quantity: row.quantity,
         })
         .collect())
@@ -198,26 +257,49 @@ async fn lock_slot(
     conn: &mut PgConnection,
     user: UserId,
     item: ItemId,
+    variant: i64,
 ) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar!(
-        "SELECT quantity FROM inventories WHERE user_id = $1 AND item_id = $2 FOR UPDATE",
+        "SELECT quantity FROM inventories
+         WHERE user_id = $1 AND item_id = $2 AND variant = $3
+         FOR UPDATE",
         user.0,
-        item.0
+        item.0,
+        variant
     )
     .fetch_optional(&mut *conn)
     .await
 }
 
+async fn held_total(
+    conn: &mut PgConnection,
+    user: UserId,
+    item: ItemId,
+) -> Result<i64, sqlx::Error> {
+    let total = sqlx::query_scalar!(
+        r#"SELECT coalesce(sum(quantity), 0)::BIGINT AS "total!"
+           FROM inventories WHERE user_id = $1 AND item_id = $2"#,
+        user.0,
+        item.0
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(total)
+}
+
 async fn apply_entry(
     conn: &mut PgConnection,
     entry: &ItemLedgerEntry,
+    variant: i64,
     ref_id: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO item_ledger (user_id, item_id, delta, quantity_after, reason, ref_id)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO item_ledger
+             (user_id, item_id, variant, delta, quantity_after, reason, ref_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
         entry.user_id.0,
         entry.item_id.0,
+        variant,
         entry.delta,
         entry.quantity_after,
         reason_str(entry.reason),
@@ -226,10 +308,11 @@ async fn apply_entry(
     .execute(&mut *conn)
     .await?;
     sqlx::query!(
-        "UPDATE inventories SET quantity = $3, updated_at = now()
-         WHERE user_id = $1 AND item_id = $2",
+        "UPDATE inventories SET quantity = $4, updated_at = now()
+         WHERE user_id = $1 AND item_id = $2 AND variant = $3",
         entry.user_id.0,
         entry.item_id.0,
+        variant,
         entry.quantity_after
     )
     .execute(&mut *conn)

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inventories SET quantity = $4, updated_at = now()\n         WHERE user_id = $1 AND item_id = $2 AND variant = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e01fd6e833372452bc3e15aaf7382fbe3090ca463ae70f7f8f4a71412fbf60de"
+}

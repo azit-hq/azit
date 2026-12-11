@@ -91,6 +91,7 @@ class InventoryEntry(BaseModel):
     """가진 아이템 한 종류"""
 
     item: ItemInfo
+    variant: int = 0
     quantity: int
 
 
