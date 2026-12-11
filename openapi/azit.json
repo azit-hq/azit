@@ -667,6 +667,7 @@
         "description": "가진 아이템 한 종류",
         "required": [
           "item",
+          "variant",
           "quantity"
         ],
         "properties": {
@@ -676,6 +677,11 @@
           "quantity": {
             "type": "integer",
             "format": "int64"
+          },
+          "variant": {
+            "type": "integer",
+            "format": "int64",
+            "description": "같은 아이템을 나눠 쌓는 값 (예: 물고기 길이, 낚싯대 강화 단계)"
           }
         }
       },
@@ -691,7 +697,7 @@
             "items": {
               "$ref": "#/components/schemas/InventoryEntry"
             },
-            "description": "아이템 ID 순, 수량이 0인 아이템은 빠집니다"
+            "description": "아이템 ID·variant 순, 수량이 0인 아이템은 빠집니다"
           }
         }
       },

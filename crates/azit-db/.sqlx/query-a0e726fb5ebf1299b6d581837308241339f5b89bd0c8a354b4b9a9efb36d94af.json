@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT quantity FROM inventories WHERE user_id = $1 AND item_id = $2 FOR UPDATE",
+  "query": "SELECT quantity FROM inventories\n         WHERE user_id = $1 AND item_id = $2 AND variant = $3\n         FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -18,6 +18,7 @@
     "parameters": {
       "Left": [
         "Int8",
+        "Int8",
         "Int8"
       ]
     },
@@ -25,5 +26,5 @@
       false
     ]
   },
-  "hash": "dad47ed59e7ec0cd772110cce11b8e8118232751a97cb644479a10da6d147338"
+  "hash": "a0e726fb5ebf1299b6d581837308241339f5b89bd0c8a354b4b9a9efb36d94af"
 }

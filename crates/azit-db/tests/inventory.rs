@@ -52,7 +52,7 @@ async fn assert_invariants(pool: &PgPool) {
         "SELECT count(*) FROM inventories v
          WHERE v.quantity <> (
              SELECT coalesce(sum(delta), 0) FROM item_ledger l
-             WHERE l.user_id = v.user_id AND l.item_id = v.item_id
+             WHERE l.user_id = v.user_id AND l.item_id = v.item_id AND l.variant = v.variant
          )",
     )
     .await;
@@ -225,5 +225,76 @@ async fn concurrent_grants_respect_max_stack(pool: PgPool) {
     }
 
     assert_eq!(succeeded, 1);
+    assert_invariants(&pool).await;
+}
+
+async fn grant_v(
+    pool: &PgPool,
+    user: UserId,
+    item: ItemId,
+    variant: i64,
+    quantity: i64,
+) -> Result<i64, ItemError> {
+    let mut tx = pool.begin().await?;
+    let entry = inventory::grant_variant(
+        &mut tx,
+        user,
+        item,
+        variant,
+        quantity,
+        GRANT,
+        Uuid::new_v4(),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(entry.quantity_after)
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn variants_stack_separately(pool: PgPool) {
+    let fish = create(&pool, "carp", None).await;
+    assert_eq!(grant_v(&pool, ALICE, fish.id, 305, 1).await.unwrap(), 1);
+    assert_eq!(grant_v(&pool, ALICE, fish.id, 305, 1).await.unwrap(), 2);
+    assert_eq!(grant_v(&pool, ALICE, fish.id, 412, 1).await.unwrap(), 1);
+
+    let mut tx = pool.begin().await.unwrap();
+    let entry = inventory::take_variant(&mut tx, ALICE, fish.id, 305, 2, REVOKE, Uuid::new_v4())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(entry.quantity_after, 0);
+
+    let slots = inventory::inventory(&pool, ALICE).await.unwrap();
+    assert_eq!(slots.len(), 1);
+    assert_eq!((slots[0].variant, slots[0].quantity), (412, 1));
+    assert_invariants(&pool).await;
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn max_stack_counts_all_variants(pool: PgPool) {
+    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    grant_v(&pool, ALICE, rod.id, 0, 1).await.unwrap();
+    assert_eq!(
+        rule(grant_v(&pool, ALICE, rod.id, 3, 1).await),
+        InventoryError::StackLimitExceeded
+    );
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn concurrent_variant_grants_respect_max_stack(pool: PgPool) {
+    let rod = create(&pool, "fishing_rod", Some(1)).await;
+    let handles: Vec<_> = (0..8)
+        .map(|variant| {
+            let pool = pool.clone();
+            tokio::spawn(async move { grant_v(&pool, ALICE, rod.id, variant, 1).await })
+        })
+        .collect();
+    let mut granted = 0;
+    for handle in handles {
+        if handle.await.unwrap().is_ok() {
+            granted += 1;
+        }
+    }
+    assert_eq!(granted, 1);
     assert_invariants(&pool).await;
 }

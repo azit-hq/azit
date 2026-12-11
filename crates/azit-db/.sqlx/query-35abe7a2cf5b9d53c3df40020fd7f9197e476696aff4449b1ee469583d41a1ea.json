@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.key, i.name, i.description, i.max_stack, i.is_active, v.quantity\n         FROM inventories v\n         JOIN items i ON i.id = v.item_id\n         WHERE v.user_id = $1 AND v.quantity > 0\n         ORDER BY i.id",
+  "query": "SELECT i.id, i.key, i.name, i.description, i.max_stack, i.is_active,\n                v.variant, v.quantity\n         FROM inventories v\n         JOIN items i ON i.id = v.item_id\n         WHERE v.user_id = $1 AND v.quantity > 0\n         ORDER BY i.id, v.variant",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "variant",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inventories",
+            "name": "variant"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "quantity",
         "type_info": "Int8",
         "origin": {
@@ -93,8 +104,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "2b215a08e86a7df729d0ece9e1cb78e5a6faa1a47f485ef7c9798fcd98f3682b"
+  "hash": "35abe7a2cf5b9d53c3df40020fd7f9197e476696aff4449b1ee469583d41a1ea"
 }

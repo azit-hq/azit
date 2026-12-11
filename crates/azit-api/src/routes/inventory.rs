@@ -34,13 +34,15 @@ pub struct ItemsResponse {
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct InventoryEntry {
     pub item: ItemInfo,
+    /// 같은 아이템을 나눠 쌓는 값 (예: 물고기 길이, 낚싯대 강화 단계)
+    pub variant: i64,
     pub quantity: i64,
 }
 
 /// 인벤토리 응답
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct InventoryResponse {
-    /// 아이템 ID 순, 수량이 0인 아이템은 빠집니다
+    /// 아이템 ID·variant 순, 수량이 0인 아이템은 빠집니다
     pub entries: Vec<InventoryEntry>,
 }
 
@@ -88,6 +90,7 @@ pub async fn get_inventory(
             .into_iter()
             .map(|slot| InventoryEntry {
                 item: item_info(slot.item),
+                variant: slot.variant,
                 quantity: slot.quantity,
             })
             .collect(),
