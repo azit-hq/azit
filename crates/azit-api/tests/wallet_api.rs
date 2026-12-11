@@ -8,20 +8,24 @@ use tower::ServiceExt;
 
 use azit_api::internal_router;
 use azit_api::state::AppState;
-use azit_core::checkin::CheckinReward;
+use azit_core::settings::{
+    CHECKIN_BONUS, CHECKIN_BONUS_BPS, CHECKIN_REWARD_MAX, CHECKIN_REWARD_MIN,
+    CHECKIN_REWARD_MULTIPLE, COINFLIP_BET_MAX, COINFLIP_LOSS_DIVISOR_MIN,
+};
+use azit_db::settings;
 
 const KEY: &str = "0123456789abcdef0123456789abcdef";
 const ALICE: &str = "1001";
 const BOB: &str = "1002";
 const CHECKIN_REWARD: i64 = 100;
 /// 테스트에서는 출석 보상을 항상 `CHECKIN_REWARD`로 고정합니다.
-const FIXED_CHECKIN_REWARD: CheckinReward = CheckinReward {
-    min: CHECKIN_REWARD,
-    max: CHECKIN_REWARD,
-    multiple: 1,
-    bonus: CHECKIN_REWARD,
-    bonus_bps: 0,
-};
+const FIXED_CHECKIN_SETTINGS: [(&str, &str); 5] = [
+    (CHECKIN_REWARD_MIN, "100"),
+    (CHECKIN_REWARD_MAX, "100"),
+    (CHECKIN_REWARD_MULTIPLE, "1"),
+    (CHECKIN_BONUS, "100"),
+    (CHECKIN_BONUS_BPS, "0"),
+];
 
 struct Reply {
     status: StatusCode,
@@ -29,12 +33,19 @@ struct Reply {
     body: Value,
 }
 
-fn app(pool: PgPool) -> Router {
+async fn app(pool: PgPool) -> Router {
+    set_settings(&pool, &FIXED_CHECKIN_SETTINGS).await;
     internal_router(AppState {
         pool,
         service_key: KEY.into(),
-        checkin_reward: FIXED_CHECKIN_REWARD,
     })
+}
+
+async fn set_settings(pool: &PgPool, entries: &[(&str, &str)]) {
+    let mut conn = pool.acquire().await.unwrap();
+    for (key, value) in entries {
+        settings::upsert(&mut conn, key, value).await.unwrap();
+    }
 }
 
 fn request(method: &str, uri: &str, act_as: &str) -> axum::http::request::Builder {
@@ -95,7 +106,7 @@ fn error_code(reply: &Reply) -> &str {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn rejects_missing_or_wrong_service_key(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     let no_key = Request::get("/v1/me/wallet")
         .header("x-azit-act-as", ALICE)
         .body(Body::empty())
@@ -114,7 +125,7 @@ async fn rejects_missing_or_wrong_service_key(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn money_requests_require_idempotency_key(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     let req = request("POST", "/v1/me/checkin", ALICE)
         .body(Body::empty())
         .unwrap();
@@ -125,7 +136,7 @@ async fn money_requests_require_idempotency_key(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn new_user_has_zero_balance(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     let reply = get(&app, "/v1/me/wallet", ALICE).await;
     assert_eq!(reply.status, StatusCode::OK);
     assert_eq!(reply.body, json!({ "user_id": ALICE, "balance": 0 }));
@@ -133,7 +144,7 @@ async fn new_user_has_zero_balance(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn checkin_pays_once_per_day(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     let first = post(&app, "/v1/me/checkin", ALICE, "k1", json!({})).await;
     assert_eq!(first.status, StatusCode::OK);
     assert_eq!(first.body["reward"], CHECKIN_REWARD);
@@ -148,7 +159,7 @@ async fn checkin_pays_once_per_day(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn transfer_moves_balance_and_shows_in_ledger(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
 
     let reply = post(&app, "/v1/transfers", ALICE, "t1", transfer_body(BOB, 30)).await;
@@ -168,7 +179,7 @@ async fn transfer_moves_balance_and_shows_in_ledger(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn same_key_and_body_replays_without_charging_twice(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
 
     let first = post(&app, "/v1/transfers", ALICE, "t1", transfer_body(BOB, 30)).await;
@@ -184,7 +195,7 @@ async fn same_key_and_body_replays_without_charging_twice(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn same_key_with_different_body_is_rejected(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
     post(&app, "/v1/transfers", ALICE, "t1", transfer_body(BOB, 30)).await;
 
@@ -200,7 +211,7 @@ fn coinflip_body(bet: Value) -> Value {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn coinflip_settles_and_shows_in_ledger(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
 
     let reply = post(
@@ -239,7 +250,7 @@ async fn coinflip_settles_and_shows_in_ledger(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn coinflip_replays_same_key(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
 
     let body = coinflip_body(json!({ "kind": "all" }));
@@ -253,7 +264,7 @@ async fn coinflip_replays_same_key(pool: PgPool) {
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn coinflip_rejects_bad_bets(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool).await;
     post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
 
     let cases = [
@@ -299,4 +310,64 @@ async fn coinflip_rejects_bad_bets(pool: PgPool) {
     .await;
     assert_eq!(error_code(&bad_side), "INVALID_REQUEST");
     assert_eq!(balance(&app, ALICE).await, 100);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn checkin_uses_settings_changed_at_runtime(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    set_settings(
+        &pool,
+        &[(CHECKIN_BONUS, "777"), (CHECKIN_BONUS_BPS, "10000")],
+    )
+    .await;
+
+    let reply = post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.body["reward"], 777);
+    assert_eq!(reply.body["bonus"], true);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn checkin_rejects_malformed_setting(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    set_settings(&pool, &[(CHECKIN_REWARD_MIN, "abc")]).await;
+
+    let reply = post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+    assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error_code(&reply), "INTERNAL");
+    assert_eq!(balance(&app, ALICE).await, 0);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn checkin_rejects_invalid_reward_rules(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    set_settings(&pool, &[(CHECKIN_REWARD_MULTIPLE, "0")]).await;
+
+    let reply = post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+    assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(balance(&app, ALICE).await, 0);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn coinflip_uses_settings_changed_at_runtime(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+    set_settings(&pool, &[(COINFLIP_BET_MAX, "10")]).await;
+
+    let bet = coinflip_body(json!({ "kind": "exact", "amount": 11 }));
+    let reply = post(&app, "/v1/games/coinflip", ALICE, "g1", bet).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error_code(&reply), "BET_TOO_LARGE");
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn coinflip_rejects_invalid_rules(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+    set_settings(&pool, &[(COINFLIP_LOSS_DIVISOR_MIN, "0")]).await;
+
+    let bet = coinflip_body(json!({ "kind": "exact", "amount": 10 }));
+    let reply = post(&app, "/v1/games/coinflip", ALICE, "g1", bet).await;
+    assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(balance(&app, ALICE).await, CHECKIN_REWARD);
 }

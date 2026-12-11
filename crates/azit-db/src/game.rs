@@ -2,10 +2,9 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use azit_core::coinflip::{
-    self, CoinSide, CoinflipError, CoinflipRng, CoinflipRound, DEFAULT_COINFLIP_RULES,
-};
+use azit_core::coinflip::{self, CoinSide, CoinflipError, CoinflipRng, CoinflipRound};
 use azit_core::game::BetAmount;
+use azit_core::settings::CoinflipSettings;
 use azit_core::user::UserId;
 
 use crate::wallet::{WalletError, apply_entry, ensure_user, lock_wallet};
@@ -19,18 +18,17 @@ pub struct CoinflipRecord {
 }
 
 /// 동전 뒤집기 한 판을 처리합니다. 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
-///
-/// 규칙은 아직 운영 설정이 없어 Core 기본값을 씁니다.
 pub async fn coinflip(
     conn: &mut PgConnection,
     user: UserId,
     amount: BetAmount,
     choice: CoinSide,
+    settings: &CoinflipSettings,
     rng: &mut (impl CoinflipRng + Send),
 ) -> Result<CoinflipRecord, WalletError<CoinflipError>> {
     ensure_user(conn, user, false).await?;
     let balance = lock_wallet(conn, user).await?;
-    let round = coinflip::play(user, amount, choice, balance, &DEFAULT_COINFLIP_RULES, rng)
+    let round = coinflip::play(user, amount, choice, balance, &settings.rules, rng)
         .map_err(WalletError::Rule)?;
 
     let round_id = Uuid::new_v4();

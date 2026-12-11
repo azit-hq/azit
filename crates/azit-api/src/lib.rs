@@ -5,6 +5,7 @@ pub mod idempotency;
 pub mod openapi;
 mod rng;
 pub mod routes;
+mod settings;
 pub mod state;
 
 use axum::Router;

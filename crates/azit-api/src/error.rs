@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use azit_core::checkin::CheckinError;
 use azit_core::coinflip::CoinflipError;
 use azit_core::game::{BetError, SettleError};
+use azit_core::settings::SettingsError;
 use azit_core::wallet::TransferError;
 use azit_db::wallet::WalletError;
 
@@ -141,6 +142,17 @@ impl From<CheckinError> for ApiError {
                 "BALANCE_OVERFLOW",
                 "잔액이 최대 한도를 넘습니다.",
             ),
+        }
+    }
+}
+
+impl From<SettingsError> for ApiError {
+    fn from(err: SettingsError) -> Self {
+        match err {
+            SettingsError::Invalid { key } => {
+                tracing::error!(key, "invalid platform setting value");
+                ApiError::INTERNAL
+            }
         }
     }
 }

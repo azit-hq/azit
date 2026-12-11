@@ -9,7 +9,6 @@ use uuid::Uuid;
 
 use azit_api::internal_router;
 use azit_api::state::AppState;
-use azit_core::checkin::DEFAULT_CHECKIN_REWARD;
 use azit_core::inventory::{ItemId, ItemLedgerReason};
 use azit_core::user::UserId;
 use azit_db::inventory::{self, NewItem};
@@ -21,7 +20,6 @@ fn app(pool: PgPool) -> Router {
     internal_router(AppState {
         pool,
         service_key: KEY.into(),
-        checkin_reward: DEFAULT_CHECKIN_REWARD,
     })
 }
 

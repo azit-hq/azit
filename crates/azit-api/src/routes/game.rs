@@ -15,6 +15,7 @@ use crate::error::ApiError;
 use crate::idempotency::{self, IdempotencyKey};
 use crate::rng::OsSeededRng;
 use crate::routes::wallet::{ActAsHeader, IdempotencyKeyHeader, to_value};
+use crate::settings;
 use crate::state::AppState;
 
 /// 동전의 면
@@ -64,7 +65,7 @@ pub struct CoinflipResponse {
     pub balance: i64,
 }
 
-/// 동전을 뒤집습니다. 이기면 배팅액의 절반을 더 받고, 지면 배팅액의 `1/k`를 잃습니다.
+/// 동전을 뒤집습니다. 이기면 배팅액에 보너스를 더 받고, 지면 배팅액의 `1/k`를 잃습니다.
 #[utoipa::path(
     post,
     path = "/v1/games/coinflip",
@@ -100,7 +101,8 @@ pub async fn coinflip(
         &hash,
         async |conn: &mut PgConnection| {
             let mut rng = OsSeededRng::new();
-            let record = game::coinflip(conn, user, amount, choice, &mut rng).await?;
+            let settings = settings::coinflip(conn).await?;
+            let record = game::coinflip(conn, user, amount, choice, &settings, &mut rng).await?;
             let round = record.round;
             let balance = round
                 .payout_entry
