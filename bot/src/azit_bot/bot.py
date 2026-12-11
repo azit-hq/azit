@@ -5,6 +5,7 @@ from discord.ext import commands
 
 from azit_bot.api import AzitClient
 from azit_bot.config import Settings
+from azit_bot.game import Game
 from azit_bot.i18n import KoreanTranslator
 from azit_bot.wallet import Wallet
 
@@ -25,6 +26,7 @@ class AzitBot(commands.Bot):
     async def setup_hook(self) -> None:
         await self.tree.set_translator(KoreanTranslator())
         await self.add_cog(Wallet(self.api, self.settings))
+        await self.add_cog(Game(self.api, self.settings))
         if self.settings.discord_dev_guild_id is None:
             synced = await self.tree.sync()
         else:

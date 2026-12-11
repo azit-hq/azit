@@ -21,7 +21,7 @@ class LedgerItem(BaseModel):
     id: int
     amount: int
     balance_after: int
-    reason: Literal["checkin", "transfer"]
+    reason: Literal["checkin", "transfer", "game_bet", "game_payout"]
     created_at: datetime
 
 
@@ -44,6 +44,22 @@ class TransferResult(BaseModel):
     """송금 결과"""
 
     amount: int
+    balance: int
+
+
+type Side = Literal["heads", "tails"]
+type Bet = dict[str, str | int]
+
+
+class CoinflipResult(BaseModel):
+    """동전 뒤집기 결과"""
+
+    choice: Side
+    outcome: Side
+    won: bool
+    bet: int
+    net: int
+    loss_divisor: int | None
     balance: int
 
 
@@ -104,6 +120,18 @@ class AzitClient:
             user_id,
             idempotency_key=idempotency_key,
             json=body,
+        )
+
+    async def coinflip(
+        self, user_id: int, idempotency_key: str, choice: Side, bet: Bet
+    ) -> CoinflipResult:
+        return await self._request(
+            CoinflipResult,
+            "POST",
+            "/v1/games/coinflip",
+            user_id,
+            idempotency_key=idempotency_key,
+            json={"choice": choice, "bet": bet},
         )
 
     async def _request[T: BaseModel](

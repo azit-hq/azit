@@ -104,7 +104,12 @@ class Wallet(commands.Cog):
         )
 
 
-REASON_LABELS = {"checkin": "출석", "transfer": "송금"}
+REASON_LABELS = {
+    "checkin": "출석",
+    "transfer": "송금",
+    "game_bet": "게임 배팅",
+    "game_payout": "게임 지급",
+}
 
 
 async def _reply_error(interaction: discord.Interaction, err: ApiError) -> None:
