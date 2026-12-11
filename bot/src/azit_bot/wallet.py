@@ -117,6 +117,13 @@ REASON_LABELS = {
     "transfer": "송금",
     "game_bet": "게임 배팅",
     "game_payout": "게임 지급",
+    "fish_sale": "낚시 판매",
+    "fishing_reward": "낚시 보상",
+    "rod_enhance": "낚싯대 강화",
+    "fishing_upgrade": "낚시 업그레이드",
+    "bottle_throw": "병 편지",
+    "duel_stake": "대결 판돈",
+    "duel_payout": "대결 정산",
 }
 
 

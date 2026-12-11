@@ -21,7 +21,19 @@ class LedgerItem(BaseModel):
     id: int
     amount: int
     balance_after: int
-    reason: Literal["checkin", "transfer", "game_bet", "game_payout"]
+    reason: Literal[
+        "checkin",
+        "transfer",
+        "game_bet",
+        "game_payout",
+        "fish_sale",
+        "fishing_reward",
+        "rod_enhance",
+        "fishing_upgrade",
+        "bottle_throw",
+        "duel_stake",
+        "duel_payout",
+    ]
     created_at: datetime
 
 

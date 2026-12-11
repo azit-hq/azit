@@ -311,10 +311,10 @@ impl IdempotencySettings {
     }
 }
 
-fn fold_entries<'a, T>(
+pub(crate) fn fold_entries<'a, T>(
     mut settings: T,
     entries: impl IntoIterator<Item = (&'a str, &'a str)>,
-    apply: impl Fn(&mut T, &str, &str) -> Result<(), SettingsError>,
+    mut apply: impl FnMut(&mut T, &str, &str) -> Result<(), SettingsError>,
 ) -> Result<T, SettingsError> {
     for (key, value) in entries {
         apply(&mut settings, key, value.trim())?;
@@ -322,7 +322,7 @@ fn fold_entries<'a, T>(
     Ok(settings)
 }
 
-fn parse<T: FromStr>(key: &'static str, value: &str) -> Result<T, SettingsError> {
+pub(crate) fn parse<T: FromStr>(key: &'static str, value: &str) -> Result<T, SettingsError> {
     value.parse().map_err(|_| SettingsError::Invalid { key })
 }
 

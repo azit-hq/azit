@@ -11,6 +11,18 @@ pub enum ItemLedgerReason {
     Grant,
     /// 운영자 회수
     Revoke,
+    /// 낚시로 잡음
+    Catch,
+    /// 팔아서 없어짐
+    Sell,
+    /// 첫 낚시 때 받은 기본 장비
+    Starter,
+    /// 강화로 단계가 바뀜
+    Enhance,
+    /// 수족관에 넣음
+    AquariumIn,
+    /// 수족관에서 꺼냄
+    AquariumOut,
 }
 
 /// 아이템 거래 내역 한 줄
