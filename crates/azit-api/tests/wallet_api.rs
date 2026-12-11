@@ -181,3 +181,110 @@ async fn same_key_with_different_body_is_rejected(pool: PgPool) {
     assert_eq!(error_code(&reply), "IDEMPOTENCY_KEY_REUSED");
     assert_eq!(balance(&app, ALICE).await, 70);
 }
+
+fn coinflip_body(bet: Value) -> Value {
+    json!({ "choice": "heads", "bet": bet })
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn coinflip_settles_and_shows_in_ledger(pool: PgPool) {
+    let app = app(pool);
+    post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+
+    let reply = post(
+        &app,
+        "/v1/games/coinflip",
+        ALICE,
+        "g1",
+        coinflip_body(json!({ "kind": "percent", "percent": 50 })),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let body = &reply.body;
+    assert_eq!(body["bet"], 50);
+    let net = body["net"].as_i64().unwrap();
+    let won = body["won"].as_bool().unwrap();
+    assert_eq!(won, body["outcome"] == "heads");
+    assert_eq!(won, net == 25);
+    assert_eq!(won, body["loss_divisor"].is_null());
+    assert_eq!(body["balance"], 100 + net);
+    assert_eq!(balance(&app, ALICE).await, 100 + net);
+
+    let ledger = get(&app, "/v1/me/ledger", ALICE).await;
+    let game_entries: Vec<_> = ledger.body["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["ref_id"] == body["round_id"])
+        .collect();
+    let sum: i64 = game_entries
+        .iter()
+        .map(|e| e["amount"].as_i64().unwrap())
+        .sum();
+    assert_eq!(sum, net);
+    assert!(game_entries.iter().any(|e| e["reason"] == "game_bet"));
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn coinflip_replays_same_key(pool: PgPool) {
+    let app = app(pool);
+    post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+
+    let body = coinflip_body(json!({ "kind": "all" }));
+    let first = post(&app, "/v1/games/coinflip", ALICE, "g1", body.clone()).await;
+    let again = post(&app, "/v1/games/coinflip", ALICE, "g1", body).await;
+
+    assert!(again.replayed);
+    assert_eq!(first.body, again.body);
+    assert_eq!(balance(&app, ALICE).await, first.body["balance"]);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn coinflip_rejects_bad_bets(pool: PgPool) {
+    let app = app(pool);
+    post(&app, "/v1/me/checkin", ALICE, "c1", json!({})).await;
+
+    let cases = [
+        (
+            json!({ "kind": "exact", "amount": 101 }),
+            "INSUFFICIENT_FUNDS",
+        ),
+        (json!({ "kind": "exact", "amount": 0 }), "BET_TOO_SMALL"),
+        (
+            json!({ "kind": "percent", "percent": 0 }),
+            "INVALID_PERCENT",
+        ),
+    ];
+    for (i, (bet, code)) in cases.into_iter().enumerate() {
+        let reply = post(
+            &app,
+            "/v1/games/coinflip",
+            ALICE,
+            &format!("g{i}"),
+            coinflip_body(bet),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error_code(&reply), code);
+    }
+
+    let all_in_broke = post(
+        &app,
+        "/v1/games/coinflip",
+        BOB,
+        "g9",
+        coinflip_body(json!({ "kind": "all" })),
+    )
+    .await;
+    assert_eq!(error_code(&all_in_broke), "BET_TOO_SMALL");
+    let bad_side = post(
+        &app,
+        "/v1/games/coinflip",
+        ALICE,
+        "g10",
+        json!({ "choice": "edge", "bet": { "kind": "all" } }),
+    )
+    .await;
+    assert_eq!(error_code(&bad_side), "INVALID_REQUEST");
+    assert_eq!(balance(&app, ALICE).await, 100);
+}

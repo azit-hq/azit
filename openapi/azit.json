@@ -10,6 +10,72 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/games/coinflip": {
+      "post": {
+        "tags": [
+          "game"
+        ],
+        "summary": "동전을 뒤집습니다. 이기면 배팅액의 절반을 더 받고, 지면 배팅액의 `1/k`를 잃습니다.",
+        "operationId": "coinflip",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoinflipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoinflipResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/me/checkin": {
       "post": {
         "tags": [
@@ -249,6 +315,66 @@
   },
   "components": {
     "schemas": {
+      "Bet": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "amount",
+              "kind"
+            ],
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "exact"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "잔액의 백분율 (1~100, 내림)",
+            "required": [
+              "percent",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "percent"
+                ]
+              },
+              "percent": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "잔액 전부",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "배팅액 입력 방식"
+      },
       "CheckinResponse": {
         "type": "object",
         "description": "출석 응답",
@@ -270,6 +396,74 @@
           "reward": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CoinflipRequest": {
+        "type": "object",
+        "description": "동전 뒤집기 요청",
+        "required": [
+          "choice",
+          "bet"
+        ],
+        "properties": {
+          "bet": {
+            "$ref": "#/components/schemas/Bet"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Side"
+          }
+        }
+      },
+      "CoinflipResponse": {
+        "type": "object",
+        "description": "동전 뒤집기 응답",
+        "required": [
+          "round_id",
+          "choice",
+          "outcome",
+          "won",
+          "bet",
+          "net",
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bet": {
+            "type": "integer",
+            "format": "int64",
+            "description": "실제로 건 금액"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "loss_divisor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "졌을 때 배팅액의 `1/k`를 잃은 그 `k`",
+            "minimum": 0
+          },
+          "net": {
+            "type": "integer",
+            "format": "int64",
+            "description": "잔액 변화량 (이기면 양수, 지면 음수)"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "round_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "판 ID이자 거래 내역 `ref_id`"
+          },
+          "won": {
+            "type": "boolean"
           }
         }
       },
@@ -374,6 +568,14 @@
           "game_payout"
         ]
       },
+      "Side": {
+        "type": "string",
+        "description": "동전의 면",
+        "enum": [
+          "heads",
+          "tails"
+        ]
+      },
       "TransferRequest": {
         "type": "object",
         "description": "송금 요청",
@@ -450,6 +652,10 @@
     {
       "name": "wallet",
       "description": "지갑"
+    },
+    {
+      "name": "game",
+      "description": "게임"
     }
   ]
 }
