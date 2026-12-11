@@ -1,21 +1,15 @@
 from datetime import date
 
 import httpx
-from pydantic import SecretStr
 
 from azit_bot.api import AzitClient, CheckinResult
-from azit_bot.config import Settings
+from azit_bot.currency import Currency
 from azit_bot.wallet import DISCORD_MAX_INT, Wallet
 
 
 def make_wallet() -> Wallet:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        discord_token=SecretStr("token"),
-        azit_api_url="http://api",
-        azit_service_key=SecretStr("k" * 32),
-    )
-    return Wallet(AzitClient("http://api", "k" * 32), settings)
+    api = AzitClient("http://api", "k" * 32)
+    return Wallet(api, Currency(api))
 
 
 def checkin_result(reward: int, bonus: bool) -> CheckinResult:

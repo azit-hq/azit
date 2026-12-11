@@ -5,7 +5,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from azit_bot.api import ApiError, AzitClient, Bet, CoinflipResult
-from azit_bot.config import Settings
+from azit_bot.currency import Currency
 
 ALL_IN_WORDS = frozenset({"올인", "모두", "전부", "all", "ㅇㅇ", "ㅁㄷ"})
 INVALID_BET_MESSAGE = "금액은 `1000`, `30%`, `올인` 중 하나로 입력해 주세요."
@@ -17,9 +17,9 @@ _ = app_commands.locale_str
 class Game(commands.Cog):
     """게임 명령어"""
 
-    def __init__(self, api: AzitClient, settings: Settings) -> None:
+    def __init__(self, api: AzitClient, currency: Currency) -> None:
         self.api = api
-        self.settings = settings
+        self.currency = currency
 
     @app_commands.command(name=_("coinflip"), description=_("Bet on a coin flip"))
     @app_commands.describe(side=_("Side to bet on"), bet=_("Amount, percent (30%) or all-in"))
@@ -47,6 +47,7 @@ class Game(commands.Cog):
                 "heads" if side.value == "heads" else "tails",
                 parsed,
             )
+            await self.currency.refresh(interaction.user.id)
         except ApiError as err:
             await interaction.response.send_message(err.message, ephemeral=True)
             return
@@ -65,7 +66,7 @@ class Game(commands.Cog):
         return f"🪙 {face}면... 배팅한 돈의 {share}({lost})를 잃었습니다. {balance}"
 
     def format_amount(self, amount: int) -> str:
-        return f"{amount:,}{self.settings.currency_unit}"
+        return self.currency.format(amount)
 
 
 def parse_bet(text: str) -> Bet | None:
