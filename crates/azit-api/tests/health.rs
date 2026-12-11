@@ -7,7 +7,6 @@ use tower::ServiceExt;
 
 use azit_api::internal_router;
 use azit_api::state::AppState;
-use azit_core::checkin::DEFAULT_CHECKIN_REWARD;
 
 fn app_without_database() -> axum::Router {
     let pool = PgPoolOptions::new()
@@ -17,7 +16,6 @@ fn app_without_database() -> axum::Router {
     internal_router(AppState {
         pool,
         service_key: "0123456789abcdef0123456789abcdef".into(),
-        checkin_reward: DEFAULT_CHECKIN_REWARD,
     })
 }
 

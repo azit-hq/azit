@@ -5,6 +5,7 @@ use sqlx::PgPool;
 
 use azit_core::coinflip::{CoinSide, CoinflipError, CoinflipRng};
 use azit_core::game::{BetAmount, BetError};
+use azit_core::settings::CoinflipSettings;
 use azit_core::user::UserId;
 use azit_db::game::{self, CoinflipRecord};
 use azit_db::wallet::{self, WalletError};
@@ -47,7 +48,15 @@ async fn flip(
     mut rng: FixedRng,
 ) -> Result<CoinflipRecord, WalletError<CoinflipError>> {
     let mut tx = pool.begin().await?;
-    let record = game::coinflip(&mut tx, ALICE, amount, choice, &mut rng).await?;
+    let record = game::coinflip(
+        &mut tx,
+        ALICE,
+        amount,
+        choice,
+        &CoinflipSettings::default(),
+        &mut rng,
+    )
+    .await?;
     tx.commit().await?;
     Ok(record)
 }

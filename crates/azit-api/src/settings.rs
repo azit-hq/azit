@@ -1,0 +1,22 @@
+use sqlx::PgConnection;
+
+use azit_core::settings::{CheckinSettings, CoinflipSettings};
+use azit_db::settings::{self, Setting};
+
+use crate::error::ApiError;
+
+// 운영 설정은 요청마다 DB에서 읽습니다. DB 툴로 값을 바꾸면 재시작 없이 다음 요청부터 반영됩니다.
+
+pub(crate) async fn checkin(conn: &mut PgConnection) -> Result<CheckinSettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(CheckinSettings::from_entries(entries(&rows))?)
+}
+
+pub(crate) async fn coinflip(conn: &mut PgConnection) -> Result<CoinflipSettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(CoinflipSettings::from_entries(entries(&rows))?)
+}
+
+fn entries(rows: &[Setting]) -> impl Iterator<Item = (&str, &str)> {
+    rows.iter().map(|s| (s.key.as_str(), s.value.as_str()))
+}

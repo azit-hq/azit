@@ -17,6 +17,7 @@ use crate::auth::{Actor, parse_user_id};
 use crate::error::{ApiError, ErrorBody};
 use crate::idempotency::{self, IdempotencyKey};
 use crate::rng::OsSeededRng;
+use crate::settings;
 use crate::state::AppState;
 
 /// 거래 내역 조회 기본 개수
@@ -202,8 +203,8 @@ pub async fn checkin(
         &hash,
         async |conn: &mut PgConnection| {
             let mut rng = OsSeededRng::new();
-            let rules = &state.checkin_reward;
-            let result = wallet::checkin(conn, user, Utc::now(), rules, &mut rng).await?;
+            let settings = settings::checkin(conn).await?;
+            let result = wallet::checkin(conn, user, Utc::now(), &settings, &mut rng).await?;
             to_value(CheckinResponse {
                 date: result.date,
                 reward: result.entry.amount,
