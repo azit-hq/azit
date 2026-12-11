@@ -817,7 +817,14 @@
           "checkin",
           "transfer",
           "game_bet",
-          "game_payout"
+          "game_payout",
+          "fish_sale",
+          "fishing_reward",
+          "rod_enhance",
+          "fishing_upgrade",
+          "bottle_throw",
+          "duel_stake",
+          "duel_payout"
         ]
       },
       "Side": {

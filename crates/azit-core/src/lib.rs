@@ -1,5 +1,9 @@
 pub mod checkin;
 pub mod coinflip;
+pub mod fishing;
+pub mod fishing_economy;
+pub mod fishing_settings;
+pub mod fishing_social;
 pub mod game;
 pub mod inventory;
 pub mod ledger;

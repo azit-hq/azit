@@ -66,6 +66,13 @@ pub enum Reason {
     Transfer,
     GameBet,
     GamePayout,
+    FishSale,
+    FishingReward,
+    RodEnhance,
+    FishingUpgrade,
+    BottleThrow,
+    DuelStake,
+    DuelPayout,
 }
 
 /// 출석 응답
@@ -268,6 +275,13 @@ fn ledger_item(record: &LedgerRecord) -> LedgerItem {
             LedgerReason::Transfer => Reason::Transfer,
             LedgerReason::GameBet => Reason::GameBet,
             LedgerReason::GamePayout => Reason::GamePayout,
+            LedgerReason::FishSale => Reason::FishSale,
+            LedgerReason::FishingReward => Reason::FishingReward,
+            LedgerReason::RodEnhance => Reason::RodEnhance,
+            LedgerReason::FishingUpgrade => Reason::FishingUpgrade,
+            LedgerReason::BottleThrow => Reason::BottleThrow,
+            LedgerReason::DuelStake => Reason::DuelStake,
+            LedgerReason::DuelPayout => Reason::DuelPayout,
         },
         ref_id: record.ref_id,
         created_at: record.created_at,

@@ -9,6 +9,17 @@ pub enum LedgerReason {
     GameBet,
     /// 게임 결과 지급
     GamePayout,
+    FishSale,
+    /// 첫 발견·오늘의 물고기·병 속 쌀 등 낚시 보상
+    FishingReward,
+    RodEnhance,
+    /// 보관함·수족관·낚시터 업그레이드
+    FishingUpgrade,
+    BottleThrow,
+    /// 낚시 대결 판돈 보관
+    DuelStake,
+    /// 낚시 대결 판돈 지급·환불
+    DuelPayout,
 }
 
 /// 거래 내역 한 줄

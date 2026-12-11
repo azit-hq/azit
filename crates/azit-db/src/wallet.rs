@@ -249,6 +249,13 @@ fn reason_str(reason: LedgerReason) -> &'static str {
         LedgerReason::Transfer => "transfer",
         LedgerReason::GameBet => "game_bet",
         LedgerReason::GamePayout => "game_payout",
+        LedgerReason::FishSale => "fish_sale",
+        LedgerReason::FishingReward => "fishing_reward",
+        LedgerReason::RodEnhance => "rod_enhance",
+        LedgerReason::FishingUpgrade => "fishing_upgrade",
+        LedgerReason::BottleThrow => "bottle_throw",
+        LedgerReason::DuelStake => "duel_stake",
+        LedgerReason::DuelPayout => "duel_payout",
     }
 }
 
@@ -258,6 +265,13 @@ fn parse_reason(s: &str) -> Result<LedgerReason, sqlx::Error> {
         "transfer" => Ok(LedgerReason::Transfer),
         "game_bet" => Ok(LedgerReason::GameBet),
         "game_payout" => Ok(LedgerReason::GamePayout),
+        "fish_sale" => Ok(LedgerReason::FishSale),
+        "fishing_reward" => Ok(LedgerReason::FishingReward),
+        "rod_enhance" => Ok(LedgerReason::RodEnhance),
+        "fishing_upgrade" => Ok(LedgerReason::FishingUpgrade),
+        "bottle_throw" => Ok(LedgerReason::BottleThrow),
+        "duel_stake" => Ok(LedgerReason::DuelStake),
+        "duel_payout" => Ok(LedgerReason::DuelPayout),
         other => Err(sqlx::Error::Decode(
             format!("unknown ledger reason: {other}").into(),
         )),

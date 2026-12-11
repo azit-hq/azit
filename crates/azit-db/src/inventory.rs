@@ -241,5 +241,11 @@ fn reason_str(reason: ItemLedgerReason) -> &'static str {
     match reason {
         ItemLedgerReason::Grant => "grant",
         ItemLedgerReason::Revoke => "revoke",
+        ItemLedgerReason::Catch => "catch",
+        ItemLedgerReason::Sell => "sell",
+        ItemLedgerReason::Starter => "starter",
+        ItemLedgerReason::Enhance => "enhance",
+        ItemLedgerReason::AquariumIn => "aquarium_in",
+        ItemLedgerReason::AquariumOut => "aquarium_out",
     }
 }
