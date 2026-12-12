@@ -31,6 +31,8 @@ pub enum FishError {
     CastFinished,
     /// 팔거나 옮길 물고기가 없는 경우
     FishNotFound,
+    /// 미리 본 판매 뒤에 보관함이나 오늘 판매액이 바뀐 경우
+    StaleSale,
     AquariumFull,
     /// 더 올릴 단계가 없는 경우
     MaxLevel,

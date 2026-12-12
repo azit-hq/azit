@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from azit_bot.api import AzitClient
 
 type Grade = Literal["common", "uncommon", "rare", "epic", "legendary", "mythic"]
-type SellTarget = dict[str, str | int]
+type SellTarget = dict[str, object]
 
 
 class Species(BaseModel):
@@ -160,6 +160,31 @@ class SellPreview(BaseModel):
     payout: int
     parts: list[SalePart]
     sale: SaleStatus
+
+
+class SaleGrade(BaseModel):
+    """판매 계획의 등급 한 줄"""
+
+    grade: Grade
+    # 규칙에 들어 있는 등급인지
+    included: bool
+    count: int
+    raw: int
+
+
+class SalePlan(BaseModel):
+    """기준을 보관함에 적용한 판매 계획"""
+
+    grades: list[SaleGrade]
+    # 어종별 제일 긴 1마리라서 남기는 수
+    protected: int
+    count: int
+    raw: int
+    payout: int
+    parts: list[SalePart]
+    sale: SaleStatus
+    # 판매 요청에 그대로 넣는 표식
+    token: str
 
 
 class Upgrade(BaseModel):
@@ -345,6 +370,24 @@ class FishingApi:
         return await self.api.request(
             SellPreview, "POST", "/v1/fishing/sell/preview", user_id, json={"items": items}
         )
+
+    async def plan_sale(
+        self, user_id: int, grades: list[str], max_value: int | None, keep_best: bool
+    ) -> SalePlan:
+        rule = {"grades": grades, "max_value": max_value, "keep_best": keep_best}
+        return await self.api.request(SalePlan, "POST", "/v1/fishing/sell/plan", user_id, json=rule)
+
+    async def sell_by_rule(
+        self,
+        user_id: int,
+        key: str,
+        grades: list[str],
+        max_value: int | None,
+        keep_best: bool,
+        token: str,
+    ) -> Sale:
+        rule = {"grades": grades, "max_value": max_value, "keep_best": keep_best}
+        return await self.sell(user_id, key, {"kind": "rule", "rule": rule, "token": token})
 
     async def upgrade_storage(self, user_id: int, key: str) -> Upgrade:
         return await self.api.request(

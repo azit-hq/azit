@@ -9,10 +9,11 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use azit_core::fishing::{ReelOutcome, SpeciesId, grade_odds_ppm};
+use azit_core::fishing::{GRADE_COUNT, Grade, ReelOutcome, SpeciesId, grade_odds_ppm};
 use azit_core::fishing_economy::{
     current_tier, enhance_cost, enhance_success_bps, sale_parts, sale_preview,
 };
+use azit_core::fishing_sale::{self, SaleRule};
 use azit_core::fishing_settings::FishingSettings;
 use azit_db::fishing::{self, CaughtFish, FishError, FishStack, FoundBottle, SpeciesInfo};
 use azit_db::fishing_shop::{self, SellTarget, Upgrade};
@@ -196,17 +197,65 @@ pub struct SalePartView {
 }
 
 /// 판매 요청
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SellRequest {
     /// 보관함 전부
     All,
+    /// 판매 계획에서 본 그대로 기준에 맞는 물고기 전부
+    Rule {
+        rule: SaleRuleBody,
+        /// 판매 계획 응답의 `token`
+        token: String,
+    },
     /// 한 묶음에서 정한 수만큼
     Stack {
         species_id: i64,
         length: i32,
         quantity: i64,
     },
+}
+
+/// 기준으로 한 번에 파는 규칙
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SaleRuleBody {
+    /// 팔 등급 (예: `["common", "uncommon"]`)
+    pub grades: Vec<String>,
+    /// 한 마리 가치가 이 값 이하인 것만
+    #[serde(default)]
+    pub max_value: Option<i64>,
+    /// 어종마다 제일 긴 1마리는 남기는지
+    #[serde(default)]
+    pub keep_best: bool,
+}
+
+/// 판매 계획 응답
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SalePlanResponse {
+    /// 보관함에 있는 등급별 묶음 (그 등급을 넣으면 팔릴 수와 가치)
+    pub grades: Vec<SaleGradeView>,
+    /// 기준에는 맞지만 어종별 제일 긴 1마리라서 남기는 수
+    pub protected: i64,
+    pub count: i64,
+    /// 체감 전 가치 합계
+    pub raw: i64,
+    /// 지금 팔면 받는 금액
+    pub payout: i64,
+    pub parts: Vec<SalePartView>,
+    pub sale: SaleStatusView,
+    /// 판매 요청에 그대로 넣는 표식. 그사이 보관함이 바뀌면 판매가 거절됩니다.
+    pub token: String,
+}
+
+/// 판매 계획의 등급 한 줄
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SaleGradeView {
+    pub grade: String,
+    /// 규칙에 들어 있는 등급인지
+    pub included: bool,
+    pub count: i64,
+    /// 체감 전 가치 합계
+    pub raw: i64,
 }
 
 /// 판매 미리보기 요청
@@ -639,6 +688,83 @@ pub async fn preview_sell(
     }))
 }
 
+/// 기준을 지금 보관함에 적용해 무엇을 얼마에 파는지 봅니다. 돈은 움직이지 않습니다.
+#[utoipa::path(
+    post,
+    path = "/v1/fishing/sell/plan",
+    tag = "fishing",
+    params(ActAsHeader),
+    request_body = SaleRuleBody,
+    responses(
+        (status = 200, description = "성공", body = SalePlanResponse),
+        (status = "4XX", description = "요청 오류", body = ErrorBody),
+    ),
+    security(("service_key" = []))
+)]
+pub async fn plan_sale(
+    State(state): State<AppState>,
+    Actor(user): Actor,
+    body: Bytes,
+) -> Result<Json<SalePlanResponse>, ApiError> {
+    let req: SaleRuleBody = serde_json::from_slice(&body).map_err(|_| ApiError::INVALID_REQUEST)?;
+    let rule = sale_rule(&req)?;
+    let mut conn = state.pool.acquire().await?;
+    let settings = settings::fishing(&mut conn).await?;
+    let (day, resets_at) = settings::day_bounds(&mut conn, Utc::now()).await?;
+    drop(conn);
+    let found = fishing_shop::plan_rule_sale(&state.pool, user, &rule, day, &settings).await?;
+    let every_grade = SaleRule {
+        grades: [true; GRADE_COUNT],
+        ..rule
+    };
+    let all = fishing_sale::plan_sale(&found.candidates, &every_grade);
+    let mut groups: Vec<SaleGradeView> = Vec::new();
+    for grade in Grade::ALL {
+        let picks = all
+            .picks
+            .iter()
+            .filter(|pick| found.candidates[pick.index].grade == grade);
+        let (mut count, mut raw) = (0_i64, 0_i64);
+        for pick in picks {
+            count += pick.quantity;
+            raw = found.candidates[pick.index]
+                .value
+                .checked_mul(pick.quantity)
+                .and_then(|value| raw.checked_add(value))
+                .ok_or(FishError::Overflow)?;
+        }
+        if count > 0 {
+            groups.push(SaleGradeView {
+                grade: grade.key().to_owned(),
+                included: rule.grades[grade.index()],
+                count,
+                raw,
+            });
+        }
+    }
+    let (count, raw) = found
+        .plan
+        .picks
+        .iter()
+        .try_fold((0_i64, 0_i64), |(n, sum), pick| {
+            let value = found.candidates[pick.index]
+                .value
+                .checked_mul(pick.quantity)?;
+            Some((n + pick.quantity, sum.checked_add(value)?))
+        })
+        .ok_or(FishError::Overflow)?;
+    Ok(Json(SalePlanResponse {
+        grades: groups,
+        protected: found.plan.protected,
+        count,
+        raw,
+        payout: sale_value(raw, found.sold_before, &settings),
+        parts: part_views(raw, found.sold_before, &settings),
+        sale: sale_status(found.sold_before, resets_at, &settings),
+        token: format!("{:016x}", found.token),
+    }))
+}
+
 /// 물고기를 팝니다. 하루 판매액이 많을수록 받는 돈이 줄어듭니다.
 #[utoipa::path(
     post,
@@ -661,6 +787,10 @@ pub async fn sell(
     let req: SellRequest = serde_json::from_slice(&body).map_err(|_| ApiError::INVALID_REQUEST)?;
     let target = match req {
         SellRequest::All => SellTarget::All,
+        SellRequest::Rule { rule, token } => SellTarget::Rule {
+            rule: sale_rule(&rule)?,
+            token: u64::from_str_radix(&token, 16).map_err(|_| ApiError::INVALID_REQUEST)?,
+        },
         SellRequest::Stack {
             species_id,
             length,
@@ -1146,6 +1276,22 @@ fn next_enhance(rod: u32, settings: &FishingSettings) -> Option<EnhanceInfo> {
 }
 
 /// 설정을 읽을 때 체감 구간을 검사하므로 `None`이 나오지 않지만, 나오면 0으로 둡니다.
+fn sale_rule(body: &SaleRuleBody) -> Result<SaleRule, ApiError> {
+    let mut grades = [false; GRADE_COUNT];
+    for key in &body.grades {
+        let grade = Grade::from_key(key).ok_or(ApiError::INVALID_REQUEST)?;
+        grades[grade.index()] = true;
+    }
+    if body.max_value.is_some_and(|max| max < 0) {
+        return Err(ApiError::INVALID_REQUEST);
+    }
+    Ok(SaleRule {
+        grades,
+        max_value: body.max_value,
+        keep_best: body.keep_best,
+    })
+}
+
 fn sale_value(raw: i64, sold_today: i64, settings: &FishingSettings) -> i64 {
     sale_preview(raw, sold_today, &settings.sale_tiers).unwrap_or(0)
 }

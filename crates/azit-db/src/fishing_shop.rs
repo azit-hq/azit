@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use azit_core::fishing::{FishingRng, SpeciesId};
 use azit_core::fishing_economy::{self, EnhanceError, SaleError, buy_next_level, has_room, spend};
+use azit_core::fishing_sale::{SaleCandidate, SalePlan, SaleRule, plan_sale, sale_token};
 use azit_core::fishing_settings::FishingSettings;
 use azit_core::inventory::{ItemId, ItemLedgerReason};
 use azit_core::ledger::LedgerReason;
@@ -20,6 +21,8 @@ use crate::wallet::{apply_entry, lock_wallet};
 /// 팔 물고기
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SellTarget {
+    /// 기준에 맞는 물고기 전부. `token`이 미리 본 판매와 다르면 팔지 않습니다.
+    Rule { rule: SaleRule, token: u64 },
     /// 보관함의 물고기 전부
     All,
     /// 한 묶음에서 정한 수만큼
@@ -90,8 +93,33 @@ pub async fn sell(
 ) -> Result<SaleResult, FishError> {
     lock_fisher(conn, user).await?;
     let stacks = fish_stacks(conn, user, true, settings.catch.price_scale_bps).await?;
+    sqlx::query!(
+        "INSERT INTO fishing_daily (user_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        user.0,
+        day
+    )
+    .execute(&mut *conn)
+    .await?;
+    let sold_before = sqlx::query_scalar!(
+        "SELECT sold_raw FROM fishing_daily WHERE user_id = $1 AND day = $2 FOR UPDATE",
+        user.0,
+        day
+    )
+    .fetch_one(&mut *conn)
+    .await?;
     let picked: Vec<(&FishStack, i64)> = match target {
         SellTarget::All => stacks.iter().map(|s| (s, s.quantity)).collect(),
+        SellTarget::Rule { rule, token } => {
+            let candidates = sale_candidates(&stacks);
+            let plan = plan_sale(&candidates, &rule);
+            if sale_token(&candidates, &plan, sold_before) != token {
+                return Err(FishError::StaleSale);
+            }
+            plan.picks
+                .iter()
+                .map(|pick| (&stacks[pick.index], pick.quantity))
+                .collect()
+        }
         SellTarget::Stack {
             species,
             length,
@@ -133,21 +161,6 @@ pub async fn sell(
         sold += quantity;
     }
 
-    sqlx::query!(
-        "INSERT INTO fishing_daily (user_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        user.0,
-        day
-    )
-    .execute(&mut *conn)
-    .await?;
-    let sold_before = sqlx::query_scalar!(
-        "SELECT sold_raw FROM fishing_daily WHERE user_id = $1 AND day = $2 FOR UPDATE",
-        user.0,
-        day
-    )
-    .fetch_one(&mut *conn)
-    .await?;
-
     let balance = lock_wallet(conn, user).await?;
     let sale = fishing_economy::sell(user, raw, sold_before, balance, &settings.sale_tiers)
         .map_err(|err| match err {
@@ -178,6 +191,42 @@ pub async fn sell(
         balance,
         sold_today,
     })
+}
+
+/// 판매 규칙을 지금 보관함에 적용해 봅니다. 돈과 물고기는 움직이지 않습니다.
+///
+/// 돌려주는 표식을 [`SellTarget::Rule`]에 넣으면 그사이 보관함이나 오늘 판매액이 바뀌었을 때
+/// 팔지 않습니다.
+pub async fn plan_rule_sale(
+    pool: &PgPool,
+    user: UserId,
+    rule: &SaleRule,
+    day: NaiveDate,
+    settings: &FishingSettings,
+) -> Result<RulePlan, FishError> {
+    let mut conn = pool.acquire().await?;
+    let stacks = fish_stacks(&mut conn, user, false, settings.catch.price_scale_bps).await?;
+    let sold_before = sold_today(&mut conn, user, day).await?;
+    let candidates = sale_candidates(&stacks);
+    let plan = plan_sale(&candidates, rule);
+    let token = sale_token(&candidates, &plan, sold_before);
+    Ok(RulePlan {
+        stacks,
+        candidates,
+        plan,
+        sold_before,
+        token,
+    })
+}
+
+/// 규칙을 적용한 판매 계획
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RulePlan {
+    pub stacks: Vec<FishStack>,
+    pub candidates: Vec<SaleCandidate>,
+    pub plan: SalePlan,
+    pub sold_before: i64,
+    pub token: u64,
 }
 
 /// 오늘 이미 판 가치 합계(체감 전)를 조회합니다.
@@ -460,4 +509,18 @@ async fn aquarium_count(conn: &mut PgConnection, user: UserId) -> Result<i64, sq
     )
     .fetch_one(&mut *conn)
     .await
+}
+
+fn sale_candidates(stacks: &[FishStack]) -> Vec<SaleCandidate> {
+    stacks
+        .iter()
+        .map(|s| SaleCandidate {
+            species: s.species.species.id,
+            grade: s.species.species.grade,
+            is_junk: s.species.species.is_junk,
+            length: s.length,
+            quantity: s.quantity,
+            value: s.value,
+        })
+        .collect()
 }
