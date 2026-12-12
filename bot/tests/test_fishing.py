@@ -30,6 +30,7 @@ from azit_bot.fishing_text import (
     format_enhancement,
     format_length,
     format_sale,
+    is_notable,
     parse_stack_value,
     ranking_card,
     reel_card,
@@ -487,3 +488,28 @@ def test_dex_card_hides_undiscovered_species() -> None:
     assert card.body is not None
     assert "최고 1.23m" in card.body and "최초 발견 <@42>" in card.body
     assert "❔ ??? [신화]" in card.body and "비밀" not in card.body
+
+
+def test_is_notable_keeps_records_and_high_grades() -> None:
+    def reel(**overrides: object) -> Reel:
+        return Reel(
+            sale=sale_status(),
+            outcome="caught",
+            fish=caught(
+                **{
+                    "first_catch": False,
+                    "personal_record": False,
+                    "server_record": False,
+                    **overrides,
+                }
+            ),
+            bottle=None,
+            duel_id=None,
+            balance=None,
+        )
+
+    assert not is_notable(reel())
+    assert not is_notable(reel(personal_record=True))
+    assert is_notable(reel(server_record=True))
+    assert is_notable(reel(first_catch=True))
+    assert is_notable(reel(species=species(grade="epic")))

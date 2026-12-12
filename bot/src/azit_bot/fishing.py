@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Literal
 
 import discord
 from discord import app_commands
@@ -52,6 +53,8 @@ AUTOCOMPLETE_LIMIT = 25
 NO_MENTIONS = discord.AllowedMentions.none()
 
 _ = app_commands.locale_str
+
+type CastMode = Literal["send", "followup", "edit"]
 log = logging.getLogger(__name__)
 
 
@@ -67,30 +70,40 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
     @app_commands.describe(spot=_("Fishing spot"))
     @app_commands.rename(spot=_("spot"))
     async def start(self, interaction: discord.Interaction, spot: str | None = None) -> None:
-        await self.run_cast(interaction, spot, followup=False)
+        await self.run_cast(interaction, spot)
 
     async def run_cast(
-        self, interaction: discord.Interaction, spot: str | None, *, followup: bool
+        self,
+        interaction: discord.Interaction,
+        spot: str | None,
+        *,
+        mode: CastMode = "send",
+        recap: str | None = None,
     ) -> bool:
-        """찌를 던지고 입질이 오면 화면을 바꿉니다. `followup`이면 새 메시지로 보냅니다.
+        """찌를 던지고 입질이 오면 화면을 바꿉니다.
 
-        찌를 던지지 못했으면 False입니다.
+        `mode`가 "send"면 새 메시지로 답하고, "followup"이면 이미 답한 인터랙션에 새 메시지를
+        붙이고, "edit"이면 버튼을 누른 메시지를 찌 화면으로 바꿉니다. `recap`은 찌 화면에 남길
+        직전 결과 한 줄입니다. 찌를 던지지 못했으면 False입니다.
         """
         user = interaction.user.id
         try:
             cast = await self.fishing.cast(user, str(interaction.id), spot)
         except ApiError as err:
-            if followup:
+            if mode == "followup":
                 await interaction.followup.send(err.message, ephemeral=True)
             else:
                 await send_error(interaction, err.message)
             return False
-        view = CastView(self, interaction.user, cast, spot)
+        view = CastView(self, interaction.user, cast, spot, recap)
         view.followup = interaction.followup
-        if followup:
+        if mode == "followup":
             view.message = await interaction.followup.send(
                 view=view, wait=True, allowed_mentions=NO_MENTIONS
             )
+        elif mode == "edit":
+            await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
+            view.message = await interaction.original_response()
         else:
             await interaction.response.send_message(view=view, allowed_mentions=NO_MENTIONS)
             view.message = await interaction.original_response()
