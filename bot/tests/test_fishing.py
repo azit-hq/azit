@@ -25,6 +25,7 @@ from azit_bot.fishing_text import (
     angler_header,
     dex_card,
     duel_card,
+    duel_progress,
     format_bps,
     format_enhancement,
     format_length,
@@ -381,7 +382,79 @@ def test_duel_card_crowns_the_winner() -> None:
 
     assert card.body is not None
     assert "👑 <@2>" in card.body and "▫️ <@1>" in card.body
-    assert card.footer == "판돈 100톨 · 각자 3번"
+    assert card.footer == "판돈 100톨씩 · 각자 3번"
+    assert "👑 <@2>님 승리! 판돈 **200톨**을 가져갑니다." in card.body
+    assert card.large
+
+
+def duel(**overrides: object) -> Duel:
+    fields: dict[str, object] = {
+        "id": "d1",
+        "challenger_id": "1",
+        "opponent_id": "2",
+        "stake": 100,
+        "casts": 3,
+        "status": "active",
+        "challenger_score": 1200,
+        "opponent_score": 800,
+        "challenger_casts": 2,
+        "opponent_casts": 1,
+        "winner_id": None,
+        "accept_by": "2026-12-12T00:00:00Z",
+        "ends_at": "2026-12-12T00:30:00Z",
+    }
+    fields.update(overrides)
+    return Duel.model_validate(fields)
+
+
+def test_duel_offer_explains_the_rules() -> None:
+    card = duel_card(duel(status="pending", ends_at=None), money)
+
+    assert card.title == "⚔️ 낚시 대결 · 신청"
+    assert card.body == (
+        "<@1> → <@2>\n"
+        "1. 수락하면 둘 다 판돈 **100톨**을 맡깁니다.\n"
+        "2. 각자 `/낚시 시작`으로 **3번** 낚시합니다.\n"
+        "3. 잡은 물고기 가치 합이 큰 사람이 판돈 **200톨**을 가져갑니다. 비기면 돌려받아요."
+    )
+    assert card.footer == "<t:1797033600:R>까지 수락할 수 있어요"
+
+
+def test_duel_offer_without_stake_skips_money_lines() -> None:
+    body = duel_card(duel(status="pending", stake=0), money).body or ""
+
+    assert "판돈" not in body
+    assert "1. 각자 `/낚시 시작`으로 **3번** 낚시합니다." in body
+
+
+def test_active_duel_shows_deadline() -> None:
+    card = duel_card(duel(), money)
+
+    assert card.footer == (
+        "판돈 100톨씩 · 각자 `/낚시 시작`으로 3번 · <t:1797035400:R> 마감 · 팔아도 점수는 그대로"
+    )
+
+
+def test_duel_draw_returns_stakes() -> None:
+    body = duel_card(duel(status="settled", opponent_score=1200), money).body or ""
+
+    assert body.startswith("🤝 무승부입니다. 판돈은 돌려받았습니다.")
+
+
+def test_duel_progress_is_from_my_side() -> None:
+    assert duel_progress(duel(), 2, money) == (
+        "⚔️ 대결 1/3번째 · 나 **800톨** vs <@1> **1,200톨** (2/3번)"
+    )
+
+
+def test_reel_card_appends_duel_line() -> None:
+    missed = Reel(
+        sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id="d1", balance=None
+    )
+
+    card = reel_card(missed, money, HEADER, duel_line="⚔️ 점수")
+
+    assert card.body == "입질이 오면 바로 챔질해 보세요.\n\n⚔️ 점수"
 
 
 def test_dex_card_hides_undiscovered_species() -> None:

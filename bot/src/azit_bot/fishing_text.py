@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 
 import discord
 
@@ -44,7 +45,7 @@ GRADE_LABELS = {
     "mythic": "신화",
 }
 DUEL_STATUS_LABELS = {
-    "pending": "수락 대기",
+    "pending": "신청",
     "active": "진행 중",
     "settled": "끝남",
     "declined": "거절됨",
@@ -123,25 +124,40 @@ def angler_header(user_id: int | str, spot: str, rod_level: int | None = None) -
     return text
 
 
-def reel_card(reel: Reel, money: Money, header: str, thumbnail: str | None = None) -> Card:
+def reel_card(
+    reel: Reel,
+    money: Money,
+    header: str,
+    thumbnail: str | None = None,
+    duel_line: str | None = None,
+) -> Card:
     """챔질 결과 카드를 만듭니다. `header`는 누구 낚시인지 보여 주는 맨 윗줄입니다."""
     if reel.outcome == "too_early":
-        return Card(
+        card = Card(
             "💨 너무 일찍 들어 올렸습니다",
             "찌가 움직이기도 전에 낚싯대를 들어서 물고기가 달아났습니다.",
             ACCENT_DANGER,
             header=header,
             thumbnail=thumbnail,
         )
-    if reel.outcome == "missed" or reel.fish is None:
-        return Card(
+    elif reel.outcome == "missed" or reel.fish is None:
+        card = Card(
             "🫧 놓쳤습니다...",
             "입질이 오면 바로 챔질해 보세요.",
             ACCENT_DANGER,
             header=header,
             thumbnail=thumbnail,
         )
-    fish = reel.fish
+    else:
+        card = catch_card(reel, reel.fish, money, header, thumbnail)
+    if duel_line is not None:
+        card = replace(card, body=f"{card.body}\n\n{duel_line}")
+    return card
+
+
+def catch_card(
+    reel: Reel, fish: CaughtFish, money: Money, header: str, thumbnail: str | None
+) -> Card:
     junk = fish.species.is_junk
     footer = None if reel.balance is None else f"잔액 {money(reel.balance)}"
     if fish.species.steals:
@@ -198,8 +214,6 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
         news.append("\n".join(f"> {line}" for line in bottle.message.splitlines()))
         if bottle.gift > 0:
             news.append(f"🎁 병 안에 **{money(bottle.gift)}**이 들어 있었습니다.")
-    if reel.duel_id is not None:
-        news.append("⚔️ 대결 점수에 반영되었습니다.")
     if news:
         parts.append("\n".join(news))
     return "\n\n".join(parts)
@@ -321,22 +335,78 @@ def ranking_card(ranking: Ranking) -> Card:
 
 
 def duel_card(duel: Duel, money: Money, note: str | None = None) -> Card:
-    stake = f"판돈 {money(duel.stake)}" if duel.stake > 0 else "판돈 없음"
-    rows = [
-        f"{_duel_mark(duel, duel.challenger_id)} <@{duel.challenger_id}> "
-        f"**{money(duel.challenger_score)}** · {duel.challenger_casts}/{duel.casts}번",
-        f"{_duel_mark(duel, duel.opponent_id)} <@{duel.opponent_id}> "
-        f"**{money(duel.opponent_score)}** · {duel.opponent_casts}/{duel.casts}번",
-    ]
-    if duel.status == "settled" and duel.winner_id is None:
-        rows.append("무승부입니다.")
+    """대결 카드입니다. 신청 중에는 규칙을, 진행 중에는 점수와 마감을, 끝나면 승패를 보여 줍니다."""
+    players = f"<@{duel.challenger_id}> → <@{duel.opponent_id}>"
+    if duel.status == "pending":
+        body = f"{players}\n{duel_rules(duel, money)}"
+        stamp = int(duel.accept_by.timestamp())
+        footer = f"<t:{stamp}:R>까지 수락할 수 있어요"
+    elif duel.status in ("declined", "expired"):
+        body = players
+        footer = _duel_footer(duel, money)
+    else:
+        rows = [
+            _duel_row(duel, duel.challenger_id, money),
+            _duel_row(duel, duel.opponent_id, money),
+        ]
+        if duel.status == "settled":
+            rows.insert(0, _duel_outcome(duel, money))
+        body = "\n".join(rows)
+        footer = _duel_footer(duel, money)
     if note:
-        rows.append(note)
+        body += f"\n\n{note}"
     return Card(
         f"⚔️ 낚시 대결 · {DUEL_STATUS_LABELS[duel.status]}",
-        "\n".join(rows),
+        body,
         DUEL_ACCENTS[duel.status],
-        f"{stake} · 각자 {duel.casts}번",
+        footer,
+        large=duel.status == "settled",
+    )
+
+
+def duel_rules(duel: Duel, money: Money) -> str:
+    """대결 신청 카드에 적는 규칙 세 줄입니다."""
+    lines: list[str] = []
+    if duel.stake > 0:
+        lines.append(f"수락하면 둘 다 판돈 **{money(duel.stake)}**을 맡깁니다.")
+    lines.append(f"각자 `/낚시 시작`으로 **{duel.casts}번** 낚시합니다.")
+    if duel.stake > 0:
+        lines.append(
+            f"잡은 물고기 가치 합이 큰 사람이 판돈 **{money(duel.stake * 2)}**을 가져갑니다. "
+            "비기면 돌려받아요."
+        )
+    else:
+        lines.append("잡은 물고기 가치 합이 큰 사람이 이깁니다.")
+    return "\n".join(f"{i}. {line}" for i, line in enumerate(lines, start=1))
+
+
+def duel_progress(duel: Duel, user_id: int | str, money: Money) -> str:
+    """대결 중 낚시 결과 카드에 붙는 점수 한 줄입니다.
+
+    (예: ⚔️ 대결 2/3번째 · 나 1,200톨 vs <@2> 800톨 (1/3번))
+    """
+    me = str(user_id)
+    mine_first = duel.challenger_id == me
+    my_score, my_casts, other, other_score, other_casts = (
+        (
+            duel.challenger_score,
+            duel.challenger_casts,
+            duel.opponent_id,
+            duel.opponent_score,
+            duel.opponent_casts,
+        )
+        if mine_first
+        else (
+            duel.opponent_score,
+            duel.opponent_casts,
+            duel.challenger_id,
+            duel.challenger_score,
+            duel.challenger_casts,
+        )
+    )
+    return (
+        f"⚔️ 대결 {my_casts}/{duel.casts}번째 · 나 **{money(my_score)}** vs "
+        f"<@{other}> **{money(other_score)}** ({other_casts}/{duel.casts}번)"
     )
 
 
@@ -356,6 +426,32 @@ def _duel_mark(duel: Duel, user_id: str) -> str:
     if duel.status != "settled" or duel.winner_id is None:
         return "▫️"
     return "👑" if duel.winner_id == user_id else "▫️"
+
+
+def _duel_row(duel: Duel, user_id: str, money: Money) -> str:
+    is_challenger = user_id == duel.challenger_id
+    score = duel.challenger_score if is_challenger else duel.opponent_score
+    casts = duel.challenger_casts if is_challenger else duel.opponent_casts
+    return f"{_duel_mark(duel, user_id)} <@{user_id}> **{money(score)}** · {casts}/{duel.casts}번"
+
+
+def _duel_outcome(duel: Duel, money: Money) -> str:
+    if duel.winner_id is None:
+        return "🤝 무승부입니다. 판돈은 돌려받았습니다." if duel.stake > 0 else "🤝 무승부입니다."
+    if duel.stake > 0:
+        return f"👑 <@{duel.winner_id}>님 승리! 판돈 **{money(duel.stake * 2)}**을 가져갑니다."
+    return f"👑 <@{duel.winner_id}>님 승리!"
+
+
+def _duel_footer(duel: Duel, money: Money) -> str:
+    stake = f"판돈 {money(duel.stake)}씩" if duel.stake > 0 else "판돈 없음"
+    if duel.status == "active":
+        parts = [stake, f"각자 `/낚시 시작`으로 {duel.casts}번"]
+        if duel.ends_at is not None:
+            parts.append(f"<t:{int(duel.ends_at.timestamp())}:R> 마감")
+        parts.append("팔아도 점수는 그대로")
+        return " · ".join(parts)
+    return f"{stake} · 각자 {duel.casts}번"
 
 
 def _rank_mark(rank: int) -> str:

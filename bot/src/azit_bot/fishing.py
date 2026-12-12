@@ -86,6 +86,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
                 await send_error(interaction, err.message)
             return False
         view = CastView(self, interaction.user, cast, spot)
+        view.followup = interaction.followup
         if followup:
             view.message = await interaction.followup.send(
                 view=view, wait=True, allowed_mentions=NO_MENTIONS
