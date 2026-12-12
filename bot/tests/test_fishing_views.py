@@ -4,8 +4,30 @@ from unittest.mock import AsyncMock
 
 import discord
 
-from azit_bot.fishing import CastView, ResultView, StorageView
-from azit_bot.fishing_api import Cast, CaughtFish, Reel, Sale, Species, Stack, Storage
+from azit_bot.fishing_api import (
+    Aquarium,
+    AquariumFish,
+    Cast,
+    CaughtFish,
+    Dex,
+    DexEntry,
+    Reel,
+    Sale,
+    Species,
+    Spot,
+    Spots,
+    Stack,
+    Storage,
+)
+from azit_bot.fishing_views import (
+    AquariumView,
+    CastView,
+    DexView,
+    LetterModal,
+    ResultView,
+    SpotsView,
+    StorageView,
+)
 from azit_bot.ui import ACCENT_SUCCESS, ACCENT_WATER
 
 ANGLER = SimpleNamespace(id=1, display_name="시우")
@@ -173,3 +195,92 @@ async def test_storage_view_sells_each_selected_stack_whole() -> None:
     assert [call.args[1] for call in sell.await_args_list] == ["99-0", "99-1"]
     assert sell.await_args_list[0].args[2]["quantity"] == 3
     assert note == "💰 물고기 6마리를 60톨에 팔았습니다. (잔액: 60톨)"
+
+
+def plain_cog() -> SimpleNamespace:
+    return SimpleNamespace(money=lambda amount: f"{amount:,}톨", fishing=SimpleNamespace())
+
+
+def dex(count: int) -> Dex:
+    base = caught_reel().fish.species  # type: ignore[union-attr]
+    entries = [
+        DexEntry(
+            species=base.model_copy(update={"id": i, "grade": "rare" if i % 2 else "common"}),
+            caught_count=0,
+            max_length=None,
+            first_caught_at=None,
+            server_count=0,
+            first_discoverer=None,
+        )
+        for i in range(count)
+    ]
+    return Dex(discovered=0, total=count, entries=entries)
+
+
+async def test_dex_view_turns_pages() -> None:
+    view = DexView(plain_cog(), ANGLER, dex(25))  # type: ignore[arg-type]
+    interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()))
+
+    prev, label, after = buttons(view)
+    assert prev.disabled and label.label == "1/3" and not after.disabled
+
+    await view.turn(1)(interaction)  # type: ignore[arg-type]
+    await view.turn(1)(interaction)  # type: ignore[arg-type]
+
+    prev, label, after = buttons(view)
+    assert not prev.disabled and label.label == "3/3" and after.disabled
+
+
+async def test_dex_view_grade_filter_resets_page() -> None:
+    view = DexView(plain_cog(), ANGLER, dex(25))  # type: ignore[arg-type]
+    view.page = 2
+    view.grade = "rare"
+    view.page = 0
+    view.render()
+
+    assert buttons(view)[1].label == "1/2"
+    assert "희귀" in (view.card().footer or "")
+
+
+async def test_spots_view_offers_fishing_or_unlocking() -> None:
+    spots = Spots(
+        spots=[
+            Spot(key="river", name="강", unlock_cost=0, unlocked=True),
+            Spot(key="sea", name="바다", unlock_cost=500, unlocked=False),
+        ]
+    )
+    view = SpotsView(plain_cog(), ANGLER, spots)  # type: ignore[arg-type]
+
+    sections = [i for i in view.walk_children() if isinstance(i, discord.ui.Section)]
+    assert [s.accessory.label for s in sections] == ["여기서 낚시", "열기"]  # type: ignore[attr-defined]
+
+
+async def test_aquarium_view_lists_fish_to_take_out() -> None:
+    base = caught_reel().fish.species  # type: ignore[union-attr]
+    aquarium = Aquarium(
+        level=1,
+        slots=3,
+        next_expand_cost=None,
+        fish=[AquariumFish(id=5, species=base, length=1234, placed_at="2026-12-12T00:00:00Z")],
+    )
+    view = AquariumView(plain_cog(), ANGLER, aquarium)  # type: ignore[arg-type]
+
+    [select] = [i for i in view.walk_children() if isinstance(i, discord.ui.Select)]
+    assert [o.value for o in select.options] == ["5"]
+    assert "1.23m" in select.options[0].label
+    [expand] = buttons(view)
+    assert expand.disabled
+
+
+async def test_letter_modal_passes_text_to_cog() -> None:
+    cog = SimpleNamespace(throw_letter=AsyncMock())
+    modal = LetterModal(cog)  # type: ignore[arg-type]
+    text_input = modal.body.component
+    assert isinstance(text_input, discord.ui.TextInput)
+    assert text_input.style == discord.TextStyle.paragraph
+    text_input._value = "안녕"  # 사용자가 입력한 값을 흉내 냅니다.
+
+    await modal.on_submit(SimpleNamespace())  # type: ignore[arg-type]
+
+    cog.throw_letter.assert_awaited_once()
+    assert cog.throw_letter.await_args.args[1] == "안녕"

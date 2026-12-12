@@ -7,13 +7,14 @@ from azit_bot.fishing_api import (
     Aquarium,
     CaughtFish,
     Dex,
+    DexEntry,
     Duel,
     Enhancement,
     Ranking,
     Reel,
     Sale,
     Species,
-    Spots,
+    Spot,
     Stack,
     Storage,
     Upgrade,
@@ -72,6 +73,7 @@ DUEL_ACCENTS = {
 RANK_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 # 카드 본문 길이 한도(4000자)를 넘지 않도록 목록은 이만큼만 보여 줍니다.
 LIST_LIMIT = 25
+DEX_PAGE_SIZE = 10
 # 이 등급부터는 결과 카드를 크게 보여 줍니다.
 LARGE_GRADES = frozenset({"epic", "legendary", "mythic"})
 MM_PER_M = 1_000
@@ -257,22 +259,21 @@ def aquarium_card(aquarium: Aquarium, money: Money, owner: str) -> Card:
     )
 
 
-def spots_card(spots: Spots, money: Money) -> Card:
-    lines = [
-        f"✅ **{spot.name}** `{spot.key}`"
-        if spot.unlocked
-        else f"🔒 {spot.name} `{spot.key}` · {money(spot.unlock_cost)}"
-        for spot in spots.spots
-    ]
-    return Card("🗺️ 낚시터", "\n".join(lines), ACCENT_WATER, "`/낚시 해금`으로 잠긴 곳을 엽니다")
+def spot_line(spot: Spot, money: Money) -> str:
+    if spot.unlocked:
+        return f"✅ **{spot.name}** `{spot.key}`"
+    return f"🔒 {spot.name} `{spot.key}`\n-# 여는 비용 {money(spot.unlock_cost)}"
 
 
-def dex_card(dex: Dex, owner: str) -> Card:
+def dex_card(dex: Dex, owner: str, *, grade: str | None = None, page: int = 0) -> Card:
+    """도감 한 쪽을 카드로 만듭니다. `grade`를 주면 그 등급만 보여 줍니다."""
+    entries = _dex_entries(dex, grade)
+    shown = entries[page * DEX_PAGE_SIZE : (page + 1) * DEX_PAGE_SIZE]
     lines: list[str] = []
-    for entry in dex.entries[:LIST_LIMIT]:
-        grade = GRADE_LABELS[entry.species.grade]
+    for entry in shown:
+        label = GRADE_LABELS[entry.species.grade]
         if entry.caught_count == 0:
-            lines.append(f"❔ ??? [{grade}]")
+            lines.append(f"❔ ??? [{label}]")
             continue
         best = format_length(entry.max_length or 0)
         first = f" · 최초 발견 <@{entry.first_discoverer}>" if entry.first_discoverer else ""
@@ -281,13 +282,17 @@ def dex_card(dex: Dex, owner: str) -> Card:
             f"{entry.caught_count:,}마리 · 최고 {best}\n"
             f"-# 서버 {entry.server_count:,}마리{first}"
         )
-    if hidden := len(dex.entries) - len(lines):
-        lines.append(f"-# 외 {hidden:,}종")
+    scope = "전체" if grade is None else GRADE_LABELS[grade]
     return Card(
         f"📖 {owner}님의 도감 · {dex.discovered}/{dex.total}",
-        "\n".join(lines),
-        ACCENT_INFO,
+        "\n".join(lines) or "이 등급에는 어종이 없습니다.",
+        ACCENT_INFO if grade is None else GRADE_ACCENTS[grade],
+        f"{scope} · {page + 1}/{dex_page_count(dex, grade)}쪽",
     )
+
+
+def dex_page_count(dex: Dex, grade: str | None = None) -> int:
+    return max(1, -(-len(_dex_entries(dex, grade)) // DEX_PAGE_SIZE))
 
 
 def ranking_card(ranking: Ranking) -> Card:
@@ -348,3 +353,7 @@ def _duel_mark(duel: Duel, user_id: str) -> str:
 
 def _rank_mark(rank: int) -> str:
     return RANK_MEDALS.get(rank, f"`{rank}.`")
+
+
+def _dex_entries(dex: Dex, grade: str | None) -> list[DexEntry]:
+    return [e for e in dex.entries if grade is None or e.species.grade == grade]
