@@ -4,16 +4,26 @@ import httpx
 import pytest
 
 from azit_bot.api import ApiError, AzitClient
-from azit_bot.fishing_api import CaughtFish, Enhancement, FishingApi, Reel, Sale, Species
+from azit_bot.fishing_api import (
+    Bottle,
+    CaughtFish,
+    Enhancement,
+    FishingApi,
+    Reel,
+    Sale,
+    Species,
+)
 from azit_bot.fishing_text import (
+    GRADE_ACCENTS,
     format_bps,
     format_enhancement,
     format_length,
-    format_reel,
     format_sale,
     parse_stack_value,
+    reel_card,
     species_label,
 )
+from azit_bot.ui import ACCENT_DANGER, ACCENT_MUTED
 
 KEY = "k" * 32
 USER = 123456789012345678
@@ -99,7 +109,18 @@ async def test_error_message_is_passed_through() -> None:
 
 
 @pytest.mark.parametrize(
-    ("length", "expected"), [(123, "12.3cm"), (5, "0.5cm"), (12000, "1,200.0cm")]
+    ("length", "expected"),
+    [
+        (123, "12.3cm"),
+        (5, "0.5cm"),
+        (999, "99.9cm"),
+        (1000, "1m"),
+        (1234, "1.23m"),
+        (1200, "1.2m"),
+        (999_999, "999.99m"),
+        (1_000_000, "1km"),
+        (12_345_678, "12.34km"),
+    ],
 )
 def test_format_length(length: int, expected: str) -> None:
     assert format_length(length) == expected
@@ -123,34 +144,83 @@ def test_parse_stack_value(text: str, expected: tuple[int, int] | None) -> None:
     assert parse_stack_value(text) == expected
 
 
-def test_format_reel_for_misses() -> None:
+def test_reel_card_for_misses() -> None:
     early = Reel(outcome="too_early", fish=None, bottle=None, duel_id=None, balance=None)
     missed = Reel(outcome="missed", fish=None, bottle=None, duel_id=None, balance=None)
-    assert "너무 일찍" in format_reel(early, money)
-    assert "놓쳤습니다" in format_reel(missed, money)
+
+    early_card = reel_card(early, money, "시우", "강")
+    missed_card = reel_card(missed, money, "시우", "강")
+
+    assert "너무 일찍" in early_card.title
+    assert "놓쳤습니다" in missed_card.title
+    assert early_card.accent == ACCENT_DANGER == missed_card.accent
 
 
-def test_format_reel_for_catch() -> None:
-    fish = CaughtFish(
-        species=species(),
-        length=123,
-        value=50,
-        first_catch=True,
-        personal_record=True,
-        server_record=True,
-        first_catch_bonus=250,
-        todays_fish_bonus=0,
-        announce=False,
-    )
-    reel = Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=300)
+def caught(**overrides: object) -> CaughtFish:
+    fields: dict[str, object] = {
+        "species": species(description="강에 사는 물고기.\n잉어 왕이라는 소문이 있다."),
+        "length": 12345,
+        "value": 50,
+        "first_catch": True,
+        "personal_record": True,
+        "server_record": True,
+        "first_catch_bonus": 250,
+        "todays_fish_bonus": 0,
+        "announce": False,
+    }
+    fields.update(overrides)
+    return CaughtFish.model_validate(fields)
 
-    text = format_reel(reel, money)
 
-    assert "**잉어 [희귀]** 12.3cm" in text
-    assert "보너스 250톨" in text
-    assert "서버 최고 기록" in text
-    assert "내 최고 기록" not in text
-    assert "잔액: 300톨" in text
+def test_reel_card_for_catch() -> None:
+    reel = Reel(outcome="caught", fish=caught(), bottle=None, duel_id=None, balance=300)
+
+    card = reel_card(reel, money, "시우", "강")
+
+    assert card.title == "🐠 잉어"
+    assert card.accent == GRADE_ACCENTS["rare"]
+    assert card.body is not None
+    assert "> 강에 사는 물고기.\n> 잉어 왕이라는 소문이 있다." in card.body
+    assert "**길이** 12.34m" in card.body
+    assert "**등급** 희귀" in card.body
+    assert "보너스 **250톨**" in card.body
+    assert "서버 최고 기록" in card.body
+    assert "내 최고 기록" not in card.body
+    assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 300톨"
+    assert not card.large
+
+
+def test_reel_card_is_large_for_high_grades_and_announcements() -> None:
+    legendary = caught(species=species(grade="legendary"))
+    announced = caught(announce=True)
+
+    for fish in (legendary, announced):
+        reel = Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None)
+        assert reel_card(reel, money, "시우", "강").large
+
+
+def test_reel_card_for_junk_hides_grade() -> None:
+    junk = caught(species=species(name="장화", grade="epic", is_junk=True, description=""))
+    reel = Reel(outcome="caught", fish=junk, bottle=None, duel_id=None, balance=None)
+
+    card = reel_card(reel, money, "시우", "강")
+
+    assert card.title == "🥾 장화"
+    assert card.accent == ACCENT_MUTED
+    assert card.body is not None and "등급" not in card.body and ">" not in card.body
+    assert not card.large
+
+
+def test_reel_card_quotes_bottle_letter() -> None:
+    bottle = Bottle(id=1, thrower_id="42", message="안녕\n잘 지내?", gift=100)
+    reel = Reel(outcome="caught", fish=caught(), bottle=bottle, duel_id=None, balance=None)
+
+    card = reel_card(reel, money, "시우", "강")
+
+    assert card.body is not None
+    assert "<@42>님이 띄운 병 편지" in card.body
+    assert "> 안녕\n> 잘 지내?" in card.body
+    assert "**100톨**" in card.body
 
 
 def test_format_sale_mentions_discount() -> None:

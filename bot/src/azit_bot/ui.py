@@ -19,6 +19,8 @@ class Card:
     body: str | None = None
     accent: discord.Colour = ACCENT_INFO
     footer: str | None = None
+    # 희귀 물고기처럼 눈에 띄어야 하는 카드는 제목을 크게 씁니다.
+    large: bool = False
 
 
 class OwnedLayoutView(discord.ui.LayoutView):
@@ -38,7 +40,8 @@ class OwnedLayoutView(discord.ui.LayoutView):
 def container(card: Card, *extra: discord.ui.Item) -> discord.ui.Container:
     """카드를 Components V2 컨테이너로 만듭니다. `extra`는 꼬리말 앞에 붙습니다."""
     box: discord.ui.Container = discord.ui.Container(accent_colour=card.accent)
-    box.add_item(discord.ui.TextDisplay(f"### {card.title}"))
+    heading = "##" if card.large else "###"
+    box.add_item(discord.ui.TextDisplay(f"{heading} {card.title}"))
     if card.body:
         box.add_item(discord.ui.TextDisplay(card.body))
     for item in extra:
