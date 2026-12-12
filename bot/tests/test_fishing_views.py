@@ -101,6 +101,7 @@ async def test_cast_view_turns_button_green_on_bite() -> None:
     view.message = SimpleNamespace(edit=AsyncMock())  # type: ignore[assignment]
 
     [before] = buttons(view)
+    before_id = before.custom_id
     assert before.style is discord.ButtonStyle.secondary
     assert accent(view) == ACCENT_WATER
 
@@ -109,6 +110,8 @@ async def test_cast_view_turns_button_green_on_bite() -> None:
     [after] = buttons(view)
     assert after.style is discord.ButtonStyle.success
     assert after.label == "챔질!"
+    # 입질 순간에 옛 버튼을 눌러도 같은 ID라 챔질로 받습니다.
+    assert after.custom_id == before_id
     assert accent(view) == ACCENT_SUCCESS
     view.message.edit.assert_awaited_once_with(view=view)  # type: ignore[attr-defined]
 

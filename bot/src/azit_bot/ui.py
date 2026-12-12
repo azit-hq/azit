@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -15,6 +17,8 @@ ACCENT_WATER = discord.Colour(0x3498DB)
 ACCENT_MUTED = discord.Colour(0x99AAB5)
 NOT_YOURS_MESSAGE = "다른 사람의 화면입니다."
 AVATAR_SIZE = 128
+# 버튼 처리기는 이 시간 안에 응답합니다. 그때까지 응답이 없으면 봇이 모르는 버튼입니다.
+UNHANDLED_GRACE = 2.5
 EXPIRED_MESSAGE = "이 버튼은 더 이상 쓸 수 없습니다. 명령어로 다시 열어 주세요."
 # [다시 열기] 버튼: 화면 종류 → (이름, 이모지)
 REOPEN_LABELS = {
@@ -171,6 +175,20 @@ async def send_card(
         view=card_view(card),
         allowed_mentions=allowed_mentions or discord.AllowedMentions.none(),
     )
+
+
+async def answer_unhandled(
+    interaction: discord.Interaction, grace: float = UNHANDLED_GRACE
+) -> None:
+    """봇이 모르는 버튼(재시작 전이나 화면이 바뀐 순간의 옛 버튼)을 누르면 실패 대신 안내합니다."""
+    if interaction.type is not discord.InteractionType.component:
+        return
+    await asyncio.sleep(grace)
+    if interaction.response.is_done():
+        return
+    # 늦은 처리기가 같은 순간 응답했으면 그쪽을 살립니다.
+    with contextlib.suppress(discord.InteractionResponded, discord.HTTPException):
+        await interaction.response.send_message(EXPIRED_MESSAGE, ephemeral=True)
 
 
 async def send_error(interaction: discord.Interaction, message: str) -> None:

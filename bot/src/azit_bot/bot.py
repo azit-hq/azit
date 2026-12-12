@@ -12,7 +12,7 @@ from azit_bot.game import Game
 from azit_bot.help import Help
 from azit_bot.i18n import KoreanTranslator
 from azit_bot.inventory import Inventory
-from azit_bot.ui import ReopenButton
+from azit_bot.ui import ReopenButton, answer_unhandled
 from azit_bot.wallet import Wallet
 
 log = logging.getLogger(__name__)
@@ -57,3 +57,6 @@ class AzitBot(commands.Bot):
     async def close(self) -> None:
         await self.api.aclose()
         await super().close()
+
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        await answer_unhandled(interaction)
