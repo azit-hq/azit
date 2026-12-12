@@ -130,8 +130,13 @@ def reel_card(
     header: str,
     thumbnail: str | None = None,
     duel_line: str | None = None,
+    *,
+    bottle_secret: bool = False,
 ) -> Card:
-    """챔질 결과 카드를 만듭니다. `header`는 누구 낚시인지 보여 주는 맨 윗줄입니다."""
+    """챔질 결과 카드를 만듭니다. `header`는 누구 낚시인지 보여 주는 맨 윗줄입니다.
+
+    `bottle_secret`이면 병 편지 내용을 빼고, 건진 사람에게 따로 보여 줍니다.
+    """
     if reel.outcome == "too_early":
         card = Card(
             "💨 너무 일찍 들어 올렸습니다",
@@ -149,14 +154,20 @@ def reel_card(
             thumbnail=thumbnail,
         )
     else:
-        card = catch_card(reel, reel.fish, money, header, thumbnail)
+        card = catch_card(reel, reel.fish, money, header, thumbnail, bottle_secret=bottle_secret)
     if duel_line is not None:
         card = replace(card, body=f"{card.body}\n\n{duel_line}")
     return card
 
 
 def catch_card(
-    reel: Reel, fish: CaughtFish, money: Money, header: str, thumbnail: str | None
+    reel: Reel,
+    fish: CaughtFish,
+    money: Money,
+    header: str,
+    thumbnail: str | None,
+    *,
+    bottle_secret: bool = False,
 ) -> Card:
     junk = fish.species.is_junk
     footer = None if reel.balance is None else f"잔액 {money(reel.balance)}"
@@ -168,7 +179,7 @@ def catch_card(
         accent = GRADE_ACCENTS[fish.species.grade]
     return Card(
         f"{fish_emoji(fish)} {fish_name(fish)}",
-        catch_body(reel, fish, money),
+        catch_body(reel, fish, money, bottle_secret=bottle_secret),
         accent,
         footer,
         large=fish.announce or (not junk and fish.species.grade in LARGE_GRADES),
@@ -195,7 +206,7 @@ def is_notable(reel: Reel) -> bool:
     )
 
 
-def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
+def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: bool = False) -> str:
     """잡은 물고기의 설명, 길이·가치·등급, 보너스 소식을 적습니다."""
     parts: list[str] = []
     if fish.species.description:
@@ -229,12 +240,19 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
     if reel.bottle is not None:
         bottle = reel.bottle
         news.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌습니다.")
-        news.append("\n".join(f"> {line}" for line in bottle.message.splitlines()))
+        if bottle_secret:
+            news.append("-# 편지 내용은 건진 사람에게만 보여요.")
+        else:
+            news.append(bottle_text(bottle.message))
         if bottle.gift > 0:
             news.append(f"🎁 병 안에 **{money(bottle.gift)}**이 들어 있었습니다.")
     if news:
         parts.append("\n".join(news))
     return "\n\n".join(parts)
+
+
+def bottle_text(message: str) -> str:
+    return "\n".join(f"> {line}" for line in message.splitlines())
 
 
 def fish_name(fish: CaughtFish) -> str:
@@ -387,7 +405,7 @@ def duel_rules(duel: Duel, money: Money) -> str:
     lines: list[str] = []
     if duel.stake > 0:
         lines.append(f"수락하면 둘 다 판돈 **{money(duel.stake)}**을 맡깁니다.")
-    lines.append(f"각자 `/낚시 시작`으로 **{duel.casts}번** 낚시합니다.")
+    lines.append(f"각자 [내 차례 던지기]로 **{duel.casts}번** 낚시합니다.")
     if duel.stake > 0:
         lines.append(
             f"잡은 물고기 가치 합이 큰 사람이 판돈 **{money(duel.stake * 2)}**을 가져갑니다. "
@@ -464,7 +482,7 @@ def _duel_outcome(duel: Duel, money: Money) -> str:
 def _duel_footer(duel: Duel, money: Money) -> str:
     stake = f"판돈 {money(duel.stake)}씩" if duel.stake > 0 else "판돈 없음"
     if duel.status == "active":
-        parts = [stake, f"각자 `/낚시 시작`으로 {duel.casts}번"]
+        parts = [stake, f"각자 {duel.casts}번"]
         if duel.ends_at is not None:
             parts.append(f"<t:{int(duel.ends_at.timestamp())}:R> 마감")
         parts.append("팔아도 점수는 그대로")
