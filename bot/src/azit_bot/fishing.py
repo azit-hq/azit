@@ -15,25 +15,31 @@ from azit_bot.fishing_api import (
     LatestDuel,
     Reel,
     SellTarget,
+    Storage,
     Today,
 )
 from azit_bot.fishing_text import (
-    format_aquarium,
-    format_dex,
-    format_duel,
+    aquarium_card,
+    dex_card,
+    duel_card,
+    enhancement_card,
     format_enhancement,
     format_length,
-    format_ranking,
     format_sale,
-    format_spots,
-    format_storage,
     parse_stack_value,
+    ranking_card,
     reel_card,
     species_label,
+    spots_card,
+    stack_emoji,
     stack_value,
+    storage_card,
+    upgrade_card,
 )
 from azit_bot.ui import (
     ACCENT_DANGER,
+    ACCENT_GOLD,
+    ACCENT_MUTED,
     ACCENT_SUCCESS,
     ACCENT_WATER,
     Card,
@@ -47,6 +53,12 @@ from azit_bot.ui import (
 REEL_TIMEOUT = 60.0
 # 결과 카드의 버튼은 이 시간이 지나면 사라집니다.
 RESULT_TIMEOUT = 180.0
+VIEW_TIMEOUT = 300.0
+# 셀렉트 메뉴 한 개에 넣을 수 있는 선택지 수입니다.
+SELECT_LIMIT = 25
+# 보관함 카드에는 최근 조작 결과를 이만큼만 남깁니다.
+NOTE_LIMIT = 3
+PICK_FISH_MESSAGE = "목록에서 물고기를 골라 주세요."
 AUTOCOMPLETE_LIMIT = 25
 NO_MENTIONS = discord.AllowedMentions.none()
 
@@ -114,9 +126,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         if fish is not None:
             stack = parse_stack_value(fish)
             if stack is None:
-                await interaction.response.send_message(
-                    "목록에서 물고기를 골라 주세요.", ephemeral=True
-                )
+                await send_error(interaction, PICK_FISH_MESSAGE)
                 return
             species_id, length = stack
             target = {
@@ -128,7 +138,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         await self.respond(
             interaction,
             lambda: self.fishing.sell(interaction.user.id, str(interaction.id), target),
-            lambda sale: format_sale(sale, self.money),
+            lambda sale: Card("💰 판매", format_sale(sale, self.money), ACCENT_GOLD),
             refresh=True,
         )
 
@@ -140,12 +150,14 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
 
     @app_commands.command(name=_("storage"), description=_("Show your storage box and rod"))
     async def storage(self, interaction: discord.Interaction) -> None:
-        await self.respond(
-            interaction,
-            lambda: self.fishing.storage(interaction.user.id),
-            lambda storage: format_storage(storage, self.money),
-            ephemeral=True,
-        )
+        try:
+            storage = await self.fishing.storage(interaction.user.id)
+        except ApiError as err:
+            await send_error(interaction, err.message)
+            return
+        view = StorageView(self, interaction.user, storage)
+        await interaction.response.send_message(view=view, allowed_mentions=NO_MENTIONS)
+        view.message = await interaction.original_response()
 
     @app_commands.command(name=_("upgrade"), description=_("Upgrade your storage box or aquarium"))
     @app_commands.describe(target=_("What to upgrade"))
@@ -169,10 +181,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         await self.respond(
             interaction,
             call,
-            lambda up: (
-                f"⬆️ {name}을 {up.level}단계로 올렸습니다. "
-                f"(비용 {self.money(up.cost)}, 잔액: {self.money(up.balance)})"
-            ),
+            lambda up: upgrade_card(name, up, self.money),
             refresh=True,
         )
 
@@ -181,14 +190,16 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         await self.respond(
             interaction,
             lambda: self.fishing.enhance_rod(interaction.user.id, str(interaction.id)),
-            lambda result: format_enhancement(result, self.money),
+            lambda result: enhancement_card(result, self.money),
             refresh=True,
         )
 
     @app_commands.command(name=_("dex"), description=_("Show your fish dex"))
     async def dex(self, interaction: discord.Interaction) -> None:
         await self.respond(
-            interaction, lambda: self.fishing.dex(interaction.user.id), format_dex, ephemeral=True
+            interaction,
+            lambda: self.fishing.dex(interaction.user.id),
+            lambda dex: dex_card(dex, interaction.user.display_name),
         )
 
     @app_commands.command(name=_("ranking"), description=_("Show the longest catches of a fish"))
@@ -196,12 +207,12 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
     @app_commands.rename(fish=_("fish"))
     async def ranking(self, interaction: discord.Interaction, fish: str) -> None:
         if not fish.isdecimal():
-            await interaction.response.send_message("목록에서 어종을 골라 주세요.", ephemeral=True)
+            await send_error(interaction, "목록에서 어종을 골라 주세요.")
             return
         await self.respond(
             interaction,
             lambda: self.fishing.ranking(interaction.user.id, int(fish)),
-            format_ranking,
+            ranking_card,
         )
 
     @ranking.autocomplete("fish")
@@ -220,22 +231,24 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
 
     @app_commands.command(name=_("today"), description=_("Show today's fish"))
     async def today(self, interaction: discord.Interaction) -> None:
-        def text(today: Today) -> str:
+        def card(today: Today) -> Card:
             if today.species is None:
-                return "오늘의 물고기가 아직 없습니다."
-            bonus = self.money(today.bonus)
-            label = species_label(today.species)
-            return f"🌟 오늘의 물고기는 **{label}**입니다. 오늘 처음 잡으면 보너스 {bonus}!"
+                return Card("🌟 오늘의 물고기", "오늘의 물고기가 아직 없습니다.", ACCENT_MUTED)
+            return Card(
+                "🌟 오늘의 물고기",
+                f"## {species_label(today.species)}\n"
+                f"오늘 처음 잡으면 보너스 **{self.money(today.bonus)}**!",
+                ACCENT_GOLD,
+            )
 
-        await self.respond(interaction, lambda: self.fishing.today(interaction.user.id), text)
+        await self.respond(interaction, lambda: self.fishing.today(interaction.user.id), card)
 
     @app_commands.command(name=_("spots"), description=_("Show fishing spots"))
     async def spots(self, interaction: discord.Interaction) -> None:
         await self.respond(
             interaction,
             lambda: self.fishing.spots(interaction.user.id),
-            lambda spots: format_spots(spots, self.money),
-            ephemeral=True,
+            lambda spots: spots_card(spots, self.money),
         )
 
     @app_commands.command(name=_("unlock"), description=_("Unlock a fishing spot"))
@@ -245,9 +258,11 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         await self.respond(
             interaction,
             lambda: self.fishing.unlock_spot(interaction.user.id, str(interaction.id), spot),
-            lambda up: (
-                f"🗺️ 새 낚시터를 열었습니다. (비용 {self.money(up.cost)}, "
-                f"잔액: {self.money(up.balance)})"
+            lambda up: Card(
+                "🗺️ 새 낚시터를 열었습니다",
+                f"`/낚시 시작`에서 `{spot}`을 골라 보세요.",
+                ACCENT_SUCCESS,
+                f"비용 {self.money(up.cost)} · 잔액 {self.money(up.balance)}",
             ),
             refresh=True,
         )
@@ -272,7 +287,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         await self.respond(
             interaction,
             lambda: self.fishing.aquarium(interaction.user.id),
-            lambda aquarium: format_aquarium(aquarium, self.money),
+            lambda aquarium: aquarium_card(aquarium, self.money, interaction.user.display_name),
         )
 
     @app_commands.command(name=_("display"), description=_("Put a fish in your aquarium"))
@@ -281,9 +296,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
     async def display(self, interaction: discord.Interaction, fish: str) -> None:
         stack = parse_stack_value(fish)
         if stack is None:
-            await interaction.response.send_message(
-                "목록에서 물고기를 골라 주세요.", ephemeral=True
-            )
+            await send_error(interaction, PICK_FISH_MESSAGE)
             return
         species_id, length = stack
         await self.respond(
@@ -291,7 +304,11 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
             lambda: self.fishing.put_in_aquarium(
                 interaction.user.id, str(interaction.id), species_id, length
             ),
-            lambda slot: f"🐠 {format_length(length)} 물고기를 수족관에 넣었습니다. (`#{slot.id}`)",
+            lambda slot: Card(
+                "🐠 수족관에 넣었습니다",
+                f"{format_length(length)} 물고기 · `#{slot.id}`",
+                ACCENT_WATER,
+            ),
         )
 
     @display.autocomplete("fish")
@@ -309,8 +326,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         await self.respond(
             interaction,
             lambda: self.fishing.take_from_aquarium(interaction.user.id, str(interaction.id), slot),
-            lambda taken: f"🧺 `#{taken.id}` 물고기를 보관함으로 꺼냈습니다.",
-            ephemeral=True,
+            lambda taken: Card("🧺 보관함으로 꺼냈습니다", f"`#{taken.id}` 물고기", ACCENT_WATER),
         )
 
     @app_commands.command(name=_("letter"), description=_("Throw a message in a bottle"))
@@ -322,11 +338,13 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         await self.respond(
             interaction,
             lambda: self.fishing.throw_bottle(interaction.user.id, str(interaction.id), message),
-            lambda bottle: (
-                f"🍾 병 편지를 띄웠습니다. 누군가 건져 갈 거예요. (`#{bottle.id}`, "
-                f"비용 {self.money(bottle.cost)}, 잔액: {self.money(bottle.balance)})"
+            lambda bottle: Card(
+                "🍾 병 편지를 띄웠습니다",
+                f"누군가 건져 갈 거예요. (`#{bottle.id}`)",
+                ACCENT_WATER,
+                f"비용 {self.money(bottle.cost)} · 잔액 {self.money(bottle.balance)}",
             ),
-            ephemeral=True,
+            private=True,
             refresh=True,
         )
 
@@ -338,14 +356,12 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
     ) -> None:
         permissions = getattr(interaction.user, "guild_permissions", None)
         if permissions is None or not permissions.manage_messages:
-            await interaction.response.send_message(
-                "메시지 관리 권한이 필요합니다.", ephemeral=True
-            )
+            await send_error(interaction, "메시지 관리 권한이 필요합니다.")
             return
         try:
             await self.fishing.delete_bottle(interaction.user.id, letter)
         except ApiError as err:
-            await interaction.response.send_message(err.message, ephemeral=True)
+            await send_error(interaction, err.message)
             return
         await interaction.response.send_message(
             f"🗑️ `#{letter}` 병 편지를 지웠습니다.", ephemeral=True
@@ -361,31 +377,29 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         stake: app_commands.Range[int, 0] = 0,
     ) -> None:
         if opponent.bot:
-            await interaction.response.send_message("봇과는 대결할 수 없습니다.", ephemeral=True)
+            await send_error(interaction, "봇과는 대결할 수 없습니다.")
             return
         try:
             duel = await self.fishing.challenge(
                 interaction.user.id, str(interaction.id), opponent.id, stake
             )
         except ApiError as err:
-            await interaction.response.send_message(err.message, ephemeral=True)
+            await send_error(interaction, err.message)
             return
-        view = DuelView(self, duel)
         await interaction.response.send_message(
-            f"<@{opponent.id}>님, 낚시 대결 신청이 왔습니다!\n{format_duel(duel, self.money)}",
-            view=view,
+            view=DuelView(self, duel),
             allowed_mentions=discord.AllowedMentions(users=[opponent]),
         )
 
     @app_commands.command(name=_("duel_status"), description=_("Show your latest fishing duel"))
     async def duel_status(self, interaction: discord.Interaction) -> None:
-        def text(latest: LatestDuel) -> str:
+        def card(latest: LatestDuel) -> Card:
             if latest.duel is None:
-                return "대결 기록이 없습니다."
-            return format_duel(latest.duel, self.money)
+                return Card("⚔️ 낚시 대결", "대결 기록이 없습니다.", ACCENT_MUTED)
+            return duel_card(latest.duel, self.money)
 
         await self.respond(
-            interaction, lambda: self.fishing.latest_duel(interaction.user.id), text, refresh=True
+            interaction, lambda: self.fishing.latest_duel(interaction.user.id), card, refresh=True
         )
 
     def money(self, amount: int) -> str:
@@ -395,21 +409,21 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         self,
         interaction: discord.Interaction,
         call: Callable[[], Awaitable[T]],
-        text: Callable[[T], str],
+        card: Callable[[T], Card],
         *,
-        ephemeral: bool = False,
+        private: bool = False,
         refresh: bool = False,
     ) -> None:
-        """API를 부르고 결과나 오류 메시지로 답합니다."""
+        """API를 부르고 결과 카드나 오류 메시지로 답합니다. 결과는 `private`이 아니면 공개입니다."""
         try:
             result = await call()
             if refresh:
                 await self.currency.refresh(interaction.user.id)
         except ApiError as err:
-            await interaction.response.send_message(err.message, ephemeral=True)
+            await send_error(interaction, err.message)
             return
         await interaction.response.send_message(
-            text(result), ephemeral=ephemeral, allowed_mentions=NO_MENTIONS
+            view=card_view(card(result)), ephemeral=private, allowed_mentions=NO_MENTIONS
         )
 
     async def stack_choices(
@@ -617,51 +631,226 @@ class ResultView(OwnedLayoutView):
             log.warning("failed to close fishing result: %s", err.status)
 
 
-class DuelView(discord.ui.View):
-    """대결 수락·거절 버튼"""
+class StorageView(OwnedLayoutView):
+    """보관함 화면과 판매·업그레이드·강화 조작"""
+
+    def __init__(
+        self, cog: Fishing, owner: discord.User | discord.Member, storage: Storage
+    ) -> None:
+        super().__init__(owner.id, timeout=VIEW_TIMEOUT)
+        self.cog = cog
+        self.owner = owner
+        self.storage = storage
+        self.notes: list[str] = []
+        self.confirm_all = False
+        self.message: Editable | None = None
+        self.render(controls=True)
+
+    def render(self, *, controls: bool) -> None:
+        card = storage_card(self.storage, self.cog.money, self.owner.display_name)
+        extra: list[discord.ui.Item] = [
+            discord.ui.TextDisplay(note) for note in self.notes[-NOTE_LIMIT:]
+        ]
+        if controls:
+            extra.extend(self.controls())
+        self.clear_items()
+        self.add_item(container(card, *extra))
+
+    def controls(self) -> list[discord.ui.Item]:
+        money = self.cog.money
+        items: list[discord.ui.Item] = []
+        stacks = self.storage.stacks[:SELECT_LIMIT]
+        if stacks:
+            select: discord.ui.Select = discord.ui.Select(
+                placeholder="팔 물고기 고르기 (여러 개 가능)",
+                max_values=len(stacks),
+                options=[
+                    discord.SelectOption(
+                        label=f"{species_label(s.species)} {format_length(s.length)}"[:100],
+                        description=f"{s.quantity:,}마리 · 마리당 {money(s.value)}"[:100],
+                        value=stack_value(s),
+                        emoji=stack_emoji(s.species),
+                    )
+                    for s in stacks
+                ],
+            )
+
+            async def sell_selected(interaction: discord.Interaction) -> None:
+                await self.act(interaction, lambda: self.sell_stacks(interaction, select.values))
+
+            select.callback = sell_selected
+            items.append(discord.ui.ActionRow(select))
+        items.append(self.confirm_row() if self.confirm_all else self.button_row())
+        return items
+
+    def button_row(self) -> discord.ui.ActionRow:
+        money = self.cog.money
+        sell_all = discord.ui.Button(
+            label="전부 팔기",
+            emoji="💰",
+            style=discord.ButtonStyle.success,
+            disabled=not self.storage.stacks,
+        )
+        sell_all.callback = self.ask_sell_all
+        cost = self.storage.next_upgrade_cost
+        upgrade = discord.ui.Button(
+            label="보관함 업그레이드" if cost is None else f"보관함 업그레이드 {money(cost)}",
+            emoji="⬆️",
+            disabled=cost is None,
+        )
+        upgrade.callback = self.upgrade
+        enhance_info = self.storage.next_enhance
+        enhance = discord.ui.Button(
+            label="낚싯대 강화"
+            if enhance_info is None
+            else f"낚싯대 강화 {money(enhance_info.cost)}",
+            emoji="✨",
+            disabled=enhance_info is None,
+        )
+        enhance.callback = self.enhance
+        return discord.ui.ActionRow(sell_all, upgrade, enhance)
+
+    def confirm_row(self) -> discord.ui.ActionRow:
+        confirm = discord.ui.Button(label="정말 전부 팔기", style=discord.ButtonStyle.danger)
+        confirm.callback = self.sell_all
+        cancel = discord.ui.Button(label="취소", style=discord.ButtonStyle.secondary)
+        cancel.callback = self.cancel
+        return discord.ui.ActionRow(confirm, cancel)
+
+    async def ask_sell_all(self, interaction: discord.Interaction) -> None:
+        self.confirm_all = True
+        self.render(controls=True)
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
+
+    async def cancel(self, interaction: discord.Interaction) -> None:
+        self.confirm_all = False
+        self.render(controls=True)
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
+
+    async def sell_all(self, interaction: discord.Interaction) -> None:
+        async def sell() -> str:
+            sale = await self.cog.fishing.sell(self.owner_id, str(interaction.id), {"kind": "all"})
+            return f"💰 {format_sale(sale, self.cog.money)}"
+
+        await self.act(interaction, sell)
+
+    async def sell_stacks(self, interaction: discord.Interaction, values: list[str]) -> str:
+        """고른 묶음을 하나씩 다 팝니다. 중간에 실패하면 거기까지 판 결과를 알립니다."""
+        quantities = {stack_value(s): s.quantity for s in self.storage.stacks}
+        sold = payout = 0
+        balance: int | None = None
+        for index, value in enumerate(values):
+            parsed = parse_stack_value(value)
+            if parsed is None or value not in quantities:
+                continue
+            species_id, length = parsed
+            target: SellTarget = {
+                "kind": "stack",
+                "species_id": species_id,
+                "length": length,
+                "quantity": quantities[value],
+            }
+            try:
+                sale = await self.cog.fishing.sell(
+                    self.owner_id, f"{interaction.id}-{index}", target
+                )
+            except ApiError:
+                if sold == 0:
+                    raise
+                break
+            sold, payout, balance = sold + sale.sold, payout + sale.payout, sale.balance
+        money = self.cog.money
+        tail = "" if balance is None else f" (잔액: {money(balance)})"
+        return f"💰 물고기 {sold:,}마리를 {money(payout)}에 팔았습니다.{tail}"
+
+    async def upgrade(self, interaction: discord.Interaction) -> None:
+        async def upgrade() -> str:
+            up = await self.cog.fishing.upgrade_storage(self.owner_id, str(interaction.id))
+            return f"⬆️ 보관함을 {up.level}단계로 올렸습니다. (비용 {self.cog.money(up.cost)})"
+
+        await self.act(interaction, upgrade)
+
+    async def enhance(self, interaction: discord.Interaction) -> None:
+        async def enhance() -> str:
+            result = await self.cog.fishing.enhance_rod(self.owner_id, str(interaction.id))
+            return format_enhancement(result, self.cog.money)
+
+        await self.act(interaction, enhance)
+
+    async def act(
+        self, interaction: discord.Interaction, action: Callable[[], Awaitable[str]]
+    ) -> None:
+        """조작을 실행하고 결과 한 줄을 남긴 뒤 보관함을 다시 불러옵니다."""
+        await interaction.response.defer()
+        try:
+            self.notes.append(await action())
+            await self.cog.currency.refresh(self.owner_id)
+        except ApiError as err:
+            await interaction.followup.send(err.message, ephemeral=True)
+        try:
+            self.storage = await self.cog.fishing.storage(self.owner_id)
+        except ApiError as err:
+            log.warning("failed to reload storage: %s", err.code)
+        self.confirm_all = False
+        self.render(controls=True)
+        await interaction.edit_original_response(view=self, allowed_mentions=NO_MENTIONS)
+
+    async def on_timeout(self) -> None:
+        if self.message is None:
+            return
+        self.render(controls=False)
+        try:
+            await self.message.edit(view=self, allowed_mentions=NO_MENTIONS)
+        except discord.HTTPException as err:
+            log.warning("failed to close storage view: %s", err.status)
+
+
+class DuelView(discord.ui.LayoutView):
+    """대결 신청 카드와 수락·거절 버튼"""
 
     def __init__(self, cog: Fishing, duel: Duel) -> None:
         timeout = max((duel.accept_by - discord.utils.utcnow()).total_seconds(), 1.0)
         super().__init__(timeout=timeout)
         self.cog = cog
         self.duel = duel
+        note = f"<@{duel.opponent_id}>님, 낚시 대결 신청이 왔습니다!"
+        accept = discord.ui.Button(label="수락", emoji="⚔️", style=discord.ButtonStyle.success)
+        accept.callback = self.accept
+        decline = discord.ui.Button(label="거절", style=discord.ButtonStyle.secondary)
+        decline.callback = self.decline
+        self.add_item(
+            container(duel_card(duel, cog.money, note), discord.ui.ActionRow(accept, decline))
+        )
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         allowed = {self.duel.opponent_id, self.duel.challenger_id}
         if str(interaction.user.id) not in allowed:
-            await interaction.response.send_message("이 대결의 참가자가 아닙니다.", ephemeral=True)
+            await send_error(interaction, "이 대결의 참가자가 아닙니다.")
             return False
         return True
 
-    @discord.ui.button(label="수락", style=discord.ButtonStyle.success)
-    async def accept(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+    async def accept(self, interaction: discord.Interaction) -> None:
         if str(interaction.user.id) != self.duel.opponent_id:
-            await interaction.response.send_message(
-                "신청받은 사람만 수락할 수 있습니다.", ephemeral=True
-            )
+            await send_error(interaction, "신청받은 사람만 수락할 수 있습니다.")
             return
         try:
             duel = await self.cog.fishing.accept_duel(
                 interaction.user.id, str(interaction.id), self.duel.id
             )
         except ApiError as err:
-            await interaction.response.send_message(err.message, ephemeral=True)
+            await send_error(interaction, err.message)
             return
         self.stop()
-        await interaction.response.edit_message(
-            content=f"{format_duel(duel, self.cog.money)}\n`/낚시 시작`으로 대결을 시작하세요!",
-            view=None,
-            allowed_mentions=NO_MENTIONS,
-        )
+        card = duel_card(duel, self.cog.money, "`/낚시 시작`으로 대결을 시작하세요!")
+        await interaction.response.edit_message(view=card_view(card), allowed_mentions=NO_MENTIONS)
 
-    @discord.ui.button(label="거절", style=discord.ButtonStyle.secondary)
-    async def decline(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+    async def decline(self, interaction: discord.Interaction) -> None:
         try:
             duel = await self.cog.fishing.decline_duel(interaction.user.id, self.duel.id)
         except ApiError as err:
-            await interaction.response.send_message(err.message, ephemeral=True)
+            await send_error(interaction, err.message)
             return
         self.stop()
         await interaction.response.edit_message(
-            content=format_duel(duel, self.cog.money), view=None, allowed_mentions=NO_MENTIONS
+            view=card_view(duel_card(duel, self.cog.money)), allowed_mentions=NO_MENTIONS
         )
