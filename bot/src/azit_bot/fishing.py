@@ -70,8 +70,11 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
 
     async def run_cast(
         self, interaction: discord.Interaction, spot: str | None, *, followup: bool
-    ) -> None:
-        """찌를 던지고 입질이 오면 화면을 바꿉니다. `followup`이면 새 메시지로 보냅니다."""
+    ) -> bool:
+        """찌를 던지고 입질이 오면 화면을 바꿉니다. `followup`이면 새 메시지로 보냅니다.
+
+        찌를 던지지 못했으면 False입니다.
+        """
         user = interaction.user.id
         try:
             cast = await self.fishing.cast(user, str(interaction.id), spot)
@@ -80,7 +83,7 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
                 await interaction.followup.send(err.message, ephemeral=True)
             else:
                 await send_error(interaction, err.message)
-            return
+            return False
         view = CastView(self, interaction.user, cast, spot)
         if followup:
             view.message = await interaction.followup.send(
@@ -91,13 +94,13 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
             view.message = await interaction.original_response()
 
         await asyncio.sleep(cast.wait_ms / 1000)
-        if view.is_finished():
-            return
-        await view.show_bite()
+        if not await view.show_bite():
+            return True
         try:
             await self.fishing.shown(user, cast.cast_id)
         except ApiError as err:
             log.warning("failed to mark bite as shown: %s", err.code)
+        return True
 
     @app_commands.command(name=_("sell"), description=_("Sell your fish"))
     @app_commands.describe(fish=_("Fish to sell (all if empty)"), count=_("How many to sell"))
@@ -378,10 +381,11 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         except ApiError as err:
             await send_error(interaction, err.message)
             return
+        view = DuelView(self, duel)
         await interaction.response.send_message(
-            view=DuelView(self, duel),
-            allowed_mentions=discord.AllowedMentions(users=[opponent]),
+            view=view, allowed_mentions=discord.AllowedMentions(users=[opponent])
         )
+        view.message = await interaction.original_response()
 
     @app_commands.command(name=_("duel_status"), description=_("Show your latest fishing duel"))
     async def duel_status(self, interaction: discord.Interaction) -> None:

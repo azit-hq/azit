@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
@@ -78,6 +79,9 @@ class CastView(OwnedLayoutView):
         self.spot = spot
         self.bitten = False
         self.message: Editable | None = None
+        # 입질 표시와 챔질 결과가 같은 메시지를 고치므로
+        # 늦게 온 입질 화면이 결과를 덮지 않게 합니다.
+        self.lock = asyncio.Lock()
         self.render()
 
     def render(self) -> None:
@@ -107,40 +111,54 @@ class CastView(OwnedLayoutView):
             " · 너무 일찍 들면 물고기가 달아나요"
         )
 
-    async def show_bite(self) -> None:
-        if self.message is None:
-            return
-        self.bitten = True
-        self.render()
-        await self.message.edit(view=self)
+    async def show_bite(self) -> bool:
+        """입질 화면으로 바꿉니다. 이미 챔질했거나 고치지 못했으면 False입니다."""
+        async with self.lock:
+            if self.message is None or self.is_finished():
+                return False
+            self.bitten = True
+            self.render()
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException as err:
+                log.warning("failed to show bite: %s", err.status)
+                return False
+            return True
 
     async def reel(self, interaction: discord.Interaction) -> None:
         self.stop()
-        try:
-            result = await self.cog.fishing.reel(
-                self.owner_id, str(interaction.id), self.cast.cast_id
-            )
-            await self.cog.currency.refresh(self.owner_id)
-        except ApiError as err:
-            await interaction.response.edit_message(view=self.error_view(err.message))
-            return
-        view = ResultView(self.cog, self.angler, self.cast, self.spot, result)
-        await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
-        view.message = await interaction.original_response()
+        async with self.lock:
+            try:
+                result = await self.cog.fishing.reel(
+                    self.owner_id, str(interaction.id), self.cast.cast_id
+                )
+                await self.cog.currency.refresh(self.owner_id)
+            except ApiError as err:
+                await interaction.response.edit_message(view=self.error_view(err.message))
+                return
+            view = ResultView(self.cog, self.angler, self.cast, self.spot, result)
+            await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
+            view.message = interaction.message
 
     async def on_timeout(self) -> None:
         if self.message is None:
             return
-        try:
-            result = await self.cog.fishing.reel(
-                self.owner_id, f"timeout-{self.cast.cast_id}", self.cast.cast_id
-            )
-        except ApiError as err:
-            await self.message.edit(view=self.error_view(err.message))
-            return
-        view = ResultView(self.cog, self.angler, self.cast, self.spot, result)
-        view.message = self.message
-        await self.message.edit(view=view, allowed_mentions=NO_MENTIONS)
+        async with self.lock:
+            try:
+                result = await self.cog.fishing.reel(
+                    self.owner_id, f"timeout-{self.cast.cast_id}", self.cast.cast_id
+                )
+                view: discord.ui.LayoutView = ResultView(
+                    self.cog, self.angler, self.cast, self.spot, result
+                )
+            except ApiError as err:
+                view = self.error_view(err.message)
+            if isinstance(view, ResultView):
+                view.message = self.message
+            try:
+                await self.message.edit(view=view, allowed_mentions=NO_MENTIONS)
+            except discord.HTTPException as err:
+                log.warning("failed to close fishing cast: %s", err.status)
 
     def error_view(self, message: str) -> discord.ui.LayoutView:
         return card_view(Card("⚠️ 낚시를 마치지 못했습니다", message, ACCENT_DANGER, self.footer()))
@@ -196,12 +214,22 @@ class ResultView(OwnedLayoutView):
         return row
 
     async def recast(self, interaction: discord.Interaction) -> None:
-        self.recast_used = True
-        self.render(buttons=True)
-        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
-        await self.cog.run_cast(interaction, self.spot, followup=True)
+        async def recast() -> None:
+            self.recast_used = True
+            self.render(buttons=True)
+            await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
+            if await self.cog.run_cast(interaction, self.spot, followup=True):
+                return
+            self.recast_used = False
+            self.render(buttons=True)
+            await interaction.edit_original_response(view=self, allowed_mentions=NO_MENTIONS)
+
+        await self.exclusive(recast)
 
     async def sell(self, interaction: discord.Interaction) -> None:
+        await self.exclusive(lambda: self.sell_fish(interaction))
+
+    async def sell_fish(self, interaction: discord.Interaction) -> None:
         fish = self.fish
         if fish is None:
             return
@@ -224,6 +252,9 @@ class ResultView(OwnedLayoutView):
         )
 
     async def keep(self, interaction: discord.Interaction) -> None:
+        await self.exclusive(lambda: self.keep_fish(interaction))
+
+    async def keep_fish(self, interaction: discord.Interaction) -> None:
         fish = self.fish
         if fish is None:
             return
@@ -289,6 +320,11 @@ class PanelView(OwnedLayoutView):
         self, interaction: discord.Interaction, action: Callable[[], Awaitable[str]]
     ) -> None:
         """조작을 실행하고 결과 한 줄을 남긴 뒤 화면을 다시 불러옵니다."""
+        await self.exclusive(lambda: self.run_action(interaction, action))
+
+    async def run_action(
+        self, interaction: discord.Interaction, action: Callable[[], Awaitable[str]]
+    ) -> None:
         await interaction.response.defer()
         try:
             self.notes.append(await action())
@@ -408,6 +444,8 @@ class StorageView(PanelView):
 
     async def sell_stacks(self, interaction: discord.Interaction, values: list[str]) -> str:
         """고른 묶음을 하나씩 다 팝니다. 중간에 실패하면 거기까지 판 결과를 알립니다."""
+        # 화면을 연 뒤 낚시나 다른 판매로 수량이 바뀌었을 수 있어 지금 수량을 다시 받습니다.
+        self.storage = await self.cog.fishing.storage(self.owner_id)
         quantities = {stack_value(s): s.quantity for s in self.storage.stacks}
         sold = payout = 0
         balance: int | None = None
@@ -632,6 +670,7 @@ class DuelView(discord.ui.LayoutView):
         super().__init__(timeout=timeout)
         self.cog = cog
         self.duel = duel
+        self.message: Editable | None = None
         note = f"<@{duel.opponent_id}>님, 낚시 대결 신청이 왔습니다!"
         accept = discord.ui.Button(label="수락", emoji="⚔️", style=discord.ButtonStyle.success)
         accept.callback = self.accept
@@ -673,3 +712,14 @@ class DuelView(discord.ui.LayoutView):
         await interaction.response.edit_message(
             view=card_view(duel_card(duel, self.cog.money)), allowed_mentions=NO_MENTIONS
         )
+
+    async def on_timeout(self) -> None:
+        if self.message is None:
+            return
+        expired = self.duel.model_copy(update={"status": "expired"})
+        try:
+            await self.message.edit(
+                view=card_view(duel_card(expired, self.cog.money)), allowed_mentions=NO_MENTIONS
+            )
+        except discord.HTTPException as err:
+            log.warning("failed to close duel offer: %s", err.status)
