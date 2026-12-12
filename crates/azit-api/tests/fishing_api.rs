@@ -232,7 +232,15 @@ async fn rule_sale_sells_what_the_plan_showed(pool: PgPool) {
     }
     let rule = json!({ "grades": ["common"], "keep_best": true });
 
-    let plan = send(&app, "POST", "/v1/fishing/sell/plan", ALICE, None, rule.clone()).await;
+    let plan = send(
+        &app,
+        "POST",
+        "/v1/fishing/sell/plan",
+        ALICE,
+        None,
+        rule.clone(),
+    )
+    .await;
     assert_eq!(plan.status, StatusCode::OK, "{}", plan.body);
     assert_eq!(plan.body["count"], 2);
     assert_eq!(plan.body["protected"], 1);
