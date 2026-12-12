@@ -10,6 +10,7 @@ KOREAN: dict[str, str] = {
     "Check in for today's reward": "오늘 출석하고 보상을 받습니다",
     "transfer": "송금",
     "Send money to another member": "다른 멤버에게 송금합니다",
+    "Send money": "송금하기",
     "user": "받는사람",
     "Member to receive the money": "송금을 받을 멤버",
     "amount": "금액",

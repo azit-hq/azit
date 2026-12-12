@@ -58,7 +58,7 @@ async def test_home_shows_balance_and_actions() -> None:
     view = WalletView(cog(), OWNER, 12_340)  # type: ignore[arg-type]
 
     assert "## 12,340톨" in texts(view)
-    assert labels(view) == ["출석하기", "거래 내역"]
+    assert labels(view) == ["출석하기", "송금", "거래 내역"]
 
 
 async def test_checkin_updates_balance_on_the_same_card() -> None:
@@ -104,4 +104,4 @@ async def test_ledger_pages_back_and_forth() -> None:
     assert [c.kwargs["before"] for c in ledger.await_args_list] == [None, 2, None]
 
     await view.home(interaction())  # type: ignore[arg-type]
-    assert labels(view) == ["출석하기", "거래 내역"]
+    assert labels(view) == ["출석하기", "송금", "거래 내역"]

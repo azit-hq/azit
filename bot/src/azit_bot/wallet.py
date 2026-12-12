@@ -7,6 +7,7 @@ from discord.ext import commands
 from azit_bot.api import ApiError, AzitClient, CheckinOdds, CheckinResult, LedgerItem
 from azit_bot.currency import Currency
 from azit_bot.odds_text import checkin_odds_line
+from azit_bot.transfer import TransferModal, ask_transfer
 from azit_bot.ui import ACCENT_GOLD, ACCENT_SUCCESS, Card, send_card, send_error
 from azit_bot.wallet_view import WalletView
 
@@ -26,6 +27,8 @@ class Wallet(commands.Cog):
     def __init__(self, api: AzitClient, currency: Currency) -> None:
         self.api = api
         self.currency = currency
+        # 유저 우클릭 → 앱 메뉴입니다. Cog 안에는 둘 수 없어서 봇이 트리에 직접 등록합니다.
+        self.send_menu = app_commands.ContextMenu(name=_("Send money"), callback=self.send_to)
 
     @app_commands.command(name=_("ping"), description=_("Check that the bot is alive"))
     async def ping(self, interaction: discord.Interaction) -> None:
@@ -59,28 +62,20 @@ class Wallet(commands.Cog):
     async def transfer(
         self,
         interaction: discord.Interaction,
-        user: discord.User,
-        amount: app_commands.Range[int, 1, MAX_TRANSFER_AMOUNT],
+        user: discord.User | None = None,
+        amount: app_commands.Range[int, 1, MAX_TRANSFER_AMOUNT] | None = None,
     ) -> None:
-        try:
-            result = await self.api.transfer(
-                interaction.user.id, str(interaction.id), user.id, amount, user.bot
-            )
-            await self.currency.refresh(interaction.user.id)
-        except ApiError as err:
-            await _reply_error(interaction, err)
+        """둘 다 주면 바로 확인 화면을, 하나라도 비우면 입력창을 엽니다."""
+        if user is None or amount is None:
+            await interaction.response.send_modal(TransferModal(self, user))
             return
-        await send_card(
-            interaction,
-            Card(
-                "💸 송금",
-                f"{interaction.user.mention} → {user.mention} "
-                f"**{self.format_amount(result.amount)}**",
-                ACCENT_SUCCESS,
-                f"보낸 사람 잔액 {self.format_amount(result.balance)}",
-            ),
-            allowed_mentions=discord.AllowedMentions(users=[user]),
-        )
+        await ask_transfer(self, interaction, user, amount)
+
+    async def send_to(
+        self, interaction: discord.Interaction, user: discord.User | discord.Member
+    ) -> None:
+        """유저 우클릭 메뉴의 쌀 보내기입니다."""
+        await interaction.response.send_modal(TransferModal(self, user))
 
     @app_commands.command(name=_("ledger"), description=_("Show your recent transactions"))
     @app_commands.describe(count=_("Number of entries to show"))
