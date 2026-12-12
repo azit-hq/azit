@@ -153,8 +153,6 @@ class Sale(BaseModel):
     sale: SaleStatus
 
 
-
-
 class SaleGrade(BaseModel):
     """판매 계획의 등급 한 줄"""
 
