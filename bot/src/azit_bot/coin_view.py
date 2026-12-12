@@ -14,6 +14,7 @@ from azit_bot.ui import (
     OwnedLayoutView,
     avatar_url,
     container,
+    reopen_row,
     send_error,
 )
 
@@ -42,6 +43,8 @@ type Callback = Callable[[discord.Interaction], Awaitable[None]]
 
 class CoinView(OwnedLayoutView):
     """금액을 고르고 앞뒤 버튼으로 바로 거는 동전 판. 결과도 같은 카드에 남습니다."""
+
+    reopen_kind = "coin"
 
     def __init__(
         self,
@@ -86,6 +89,8 @@ class CoinView(OwnedLayoutView):
         extra: list[discord.ui.Item] = []
         if controls:
             extra.extend([self.bet_row(), self.side_row()])
+        else:
+            extra.append(reopen_row("coin"))
         self.clear_items()
         self.add_item(container(self.card(), *extra))
 

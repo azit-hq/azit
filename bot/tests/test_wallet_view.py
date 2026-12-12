@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 import discord
 
 from azit_bot.api import ApiError, CheckinResult, LedgerItem, LedgerPage, Wallet
+from azit_bot.ui import ReopenButton
 from azit_bot.wallet_view import WalletView
 
 OWNER = SimpleNamespace(
@@ -105,3 +106,13 @@ async def test_ledger_pages_back_and_forth() -> None:
 
     await view.home(interaction())  # type: ignore[arg-type]
     assert labels(view) == ["출석하기", "송금", "거래 내역"]
+
+
+async def test_expired_wallet_leaves_a_reopen_button() -> None:
+    view = WalletView(cog(), OWNER, 12_340)  # type: ignore[arg-type]
+
+    view.render(controls=False)
+
+    assert labels(view) == []
+    reopen = [i for i in view.walk_children() if isinstance(i, ReopenButton)]
+    assert [i.custom_id for i in reopen] == ["azit:open:wallet"]

@@ -14,6 +14,7 @@ from azit_bot.ui import (
     OwnedLayoutView,
     avatar_url,
     container,
+    reopen_row,
     send_error,
 )
 
@@ -32,6 +33,8 @@ type Screen = Literal["home", "ledger"]
 
 class WalletView(OwnedLayoutView):
     """잔액과 출석·거래 내역을 한 카드에서 오가는 지갑 허브"""
+
+    reopen_kind = "wallet"
 
     def __init__(
         self,
@@ -100,6 +103,8 @@ class WalletView(OwnedLayoutView):
             extra.extend(discord.ui.TextDisplay(n) for n in self.notes[-NOTE_LIMIT:])
         if controls:
             extra.extend(self.controls())
+        else:
+            extra.append(reopen_row("wallet"))
         self.clear_items()
         self.add_item(container(self.card(), *extra))
 

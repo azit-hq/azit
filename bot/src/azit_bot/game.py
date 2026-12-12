@@ -64,6 +64,14 @@ class Game(commands.Cog):
         )
         view.message = await interaction.original_response()
 
+    async def open_panel(self, interaction: discord.Interaction, kind: str = "coin") -> None:
+        """누른 사람의 동전 판을 새로 엽니다. [다시 열기] 버튼이 씁니다."""
+        view = CoinView(self, interaction.user)
+        await interaction.response.send_message(
+            view=view, allowed_mentions=discord.AllowedMentions.none()
+        )
+        view.message = await interaction.original_response()
+
     def format_result(self, result: CoinflipResult) -> Card:
         """동전 뒤집기 결과를 표시합니다."""
         face = SIDE_LABELS[result.outcome]

@@ -42,6 +42,7 @@ from azit_bot.ui import (
     avatar_url,
     card_view,
     container,
+    reopen_row,
     send_error,
 )
 
@@ -228,6 +229,8 @@ class CastView(OwnedLayoutView):
 class ResultView(OwnedLayoutView):
     """챔질 결과와 다시 던지기·팔기·수족관 버튼"""
 
+    reopen_kind = "home"
+
     def __init__(
         self,
         cog: Fishing,
@@ -266,6 +269,8 @@ class ResultView(OwnedLayoutView):
             extra.append(self.confirm_row(self.pending))
         elif buttons:
             extra.append(self.button_row())
+        else:
+            extra.append(reopen_row("home"))
         self.clear_items()
         self.add_item(container(self.card, *extra))
 
@@ -461,6 +466,8 @@ class PanelView(OwnedLayoutView):
         ]
         if controls:
             extra.extend(self.controls())
+        elif self.reopen_kind is not None:
+            extra.append(reopen_row(self.reopen_kind))
         self.clear_items()
         self.add_item(container(self.card(), *extra))
 
@@ -530,6 +537,8 @@ class PanelView(OwnedLayoutView):
 class DexView(PanelView):
     """등급 필터와 쪽 넘기기가 있는 도감"""
 
+    reopen_kind = "dex"
+
     def __init__(self, cog: Fishing, owner: discord.User | discord.Member, dex: Dex) -> None:
         super().__init__(cog, owner)
         self.dex = dex
@@ -580,6 +589,8 @@ class DexView(PanelView):
 class SpotsView(PanelView):
     """낚시터 목록과 바로 낚시하기·열기 버튼"""
 
+    reopen_kind = "spots"
+
     def __init__(self, cog: Fishing, owner: discord.User | discord.Member, spots: Spots) -> None:
         super().__init__(cog, owner)
         self.spots = spots
@@ -627,6 +638,8 @@ class SpotsView(PanelView):
 
 class AquariumView(PanelView):
     """수족관과 꺼내기·칸 늘리기 조작"""
+
+    reopen_kind = "aquarium"
 
     def __init__(
         self, cog: Fishing, owner: discord.User | discord.Member, aquarium: Aquarium

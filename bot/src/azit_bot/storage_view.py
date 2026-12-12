@@ -36,6 +36,8 @@ type Callback = Callable[[discord.Interaction], Awaitable[None]]
 class StorageView(PanelView):
     """어종별로 묶은 보관함과 필터·정렬·쪽 넘기기, 어종별 팔기·전시"""
 
+    reopen_kind = "storage"
+
     def __init__(
         self, cog: Fishing, owner: discord.User | discord.Member, storage: Storage
     ) -> None:
