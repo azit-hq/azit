@@ -11,6 +11,7 @@ from azit_bot.ui import (
     Card,
     OwnedLayoutView,
     ReopenButton,
+    answer_unhandled,
     card_view,
     container,
 )
@@ -122,3 +123,24 @@ async def test_owned_view_offers_others_their_own_screen() -> None:
     sent = other.response.send_message.await_args
     assert sent.kwargs["ephemeral"]
     assert reopen_ids(sent.kwargs["view"]) == ["azit:open:wallet"]
+
+
+def component_click(done: bool) -> SimpleNamespace:
+    response = SimpleNamespace(send_message=AsyncMock(), is_done=lambda: done)
+    return SimpleNamespace(type=discord.InteractionType.component, response=response)
+
+
+async def test_unanswered_click_gets_a_notice_instead_of_failing() -> None:
+    click = component_click(done=False)
+
+    await answer_unhandled(click, grace=0)  # type: ignore[arg-type]
+
+    click.response.send_message.assert_awaited_once_with(EXPIRED_MESSAGE, ephemeral=True)
+
+
+async def test_answered_click_is_left_alone() -> None:
+    click = component_click(done=True)
+
+    await answer_unhandled(click, grace=0)  # type: ignore[arg-type]
+
+    click.response.send_message.assert_not_called()

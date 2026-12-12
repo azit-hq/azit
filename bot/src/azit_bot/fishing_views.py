@@ -96,6 +96,9 @@ class CastView(OwnedLayoutView):
         # 입질 표시와 챔질 결과가 같은 메시지를 고치므로
         # 늦게 온 입질 화면이 결과를 덮지 않게 합니다.
         self.lock = asyncio.Lock()
+        # 입질 전후로 같은 ID를 써서, 화면이 바뀌는 순간 누른 옛 버튼도 챔질로 받습니다.
+        self.button: discord.ui.Button = discord.ui.Button(custom_id=f"azit:reel:{cast.cast_id}")
+        self.button.callback = self.reel
         self.render()
 
     def render(self) -> None:
@@ -108,7 +111,7 @@ class CastView(OwnedLayoutView):
                 header=self.header(),
                 thumbnail=avatar_url(self.angler),
             )
-            button = discord.ui.Button(label="챔질!", emoji="🎣", style=discord.ButtonStyle.success)
+            label, style = "챔질!", discord.ButtonStyle.success
         else:
             body = "찌가 물 위에 떠 있습니다..."
             if self.cast.rod_granted:
@@ -121,10 +124,9 @@ class CastView(OwnedLayoutView):
                 header=self.header(),
                 thumbnail=avatar_url(self.angler),
             )
-            button = discord.ui.Button(
-                label="낚싯대 들기", emoji="🎣", style=discord.ButtonStyle.secondary
-            )
-        button.callback = self.reel
+            label, style = "낚싯대 들기", discord.ButtonStyle.secondary
+        button = self.button
+        button.label, button.emoji, button.style = label, "🎣", style
         extra: list[discord.ui.Item] = []
         if self.recap:
             extra.append(discord.ui.TextDisplay(f"-# 직전: {self.recap}"))
