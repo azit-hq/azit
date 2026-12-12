@@ -4,19 +4,6 @@ use crate::game::BPS_SCALE;
 use crate::ledger::{LedgerEntry, LedgerReason};
 use crate::user::UserId;
 
-/// 출석 보상 기본값
-pub const DEFAULT_CHECKIN_REWARD: CheckinReward = CheckinReward {
-    min: 1,
-    max: 8,
-    multiple: 20,
-    bonus: 1_000,
-    bonus_bps: 100,
-};
-
-/// 출석 하루 경계 기본값 (KST 00:00)
-pub const DEFAULT_DAY_OFFSET: FixedOffset =
-    FixedOffset::east_opt(9 * 3600).expect("KST offset is always valid");
-
 /// 출석 보상 규칙
 ///
 /// 보상은 `min..=max`에서 뽑은 수에 `multiple`을 곱한 값입니다.
@@ -132,9 +119,10 @@ fn roll_reward(rules: &CheckinReward, rng: &mut impl CheckinRng) -> (i64, bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{CHECKIN_REWARD, DAY_OFFSET};
 
     const USER: UserId = UserId(1);
-    const KST: FixedOffset = DEFAULT_DAY_OFFSET;
+    const KST: FixedOffset = DAY_OFFSET;
 
     /// 보너스 없이 항상 `amount`를 주는 규칙
     fn fixed(amount: i64) -> CheckinReward {
@@ -301,14 +289,14 @@ mod tests {
     fn reward_is_roll_times_multiple() {
         let now = utc("2026-12-06T03:00:00Z");
         let mut rng = FixedRng::new(false, 3);
-        let c = checkin(USER, now, KST, None, 10, &DEFAULT_CHECKIN_REWARD, &mut rng).unwrap();
-        assert_eq!(c.entry.amount, 3 * DEFAULT_CHECKIN_REWARD.multiple);
+        let c = checkin(USER, now, KST, None, 10, &CHECKIN_REWARD, &mut rng).unwrap();
+        assert_eq!(c.entry.amount, 3 * CHECKIN_REWARD.multiple);
         assert_eq!(c.entry.balance_after, 10 + c.entry.amount);
         assert!(!c.bonus);
-        assert_eq!(rng.last_bps, Some(DEFAULT_CHECKIN_REWARD.bonus_bps));
+        assert_eq!(rng.last_bps, Some(CHECKIN_REWARD.bonus_bps));
         assert_eq!(
             rng.last_range,
-            Some((DEFAULT_CHECKIN_REWARD.min, DEFAULT_CHECKIN_REWARD.max))
+            Some((CHECKIN_REWARD.min, CHECKIN_REWARD.max))
         );
     }
 
@@ -316,16 +304,16 @@ mod tests {
     fn bonus_pays_fixed_amount_without_roll() {
         let now = utc("2026-12-06T03:00:00Z");
         let mut rng = FixedRng::new(true, 3);
-        let c = checkin(USER, now, KST, None, 0, &DEFAULT_CHECKIN_REWARD, &mut rng).unwrap();
+        let c = checkin(USER, now, KST, None, 0, &CHECKIN_REWARD, &mut rng).unwrap();
         assert!(c.bonus);
-        assert_eq!(c.entry.amount, DEFAULT_CHECKIN_REWARD.bonus);
+        assert_eq!(c.entry.amount, CHECKIN_REWARD.bonus);
         assert_eq!(rng.last_range, None);
     }
 
     #[test]
     fn clamps_out_of_range_roll() {
         let now = utc("2026-12-06T03:00:00Z");
-        let rules = DEFAULT_CHECKIN_REWARD;
+        let rules = CHECKIN_REWARD;
         let high = checkin(
             USER,
             now,
@@ -353,15 +341,7 @@ mod tests {
         let now = utc("2026-12-06T03:00:00Z");
         let mut rng = FixedRng::new(true, 1);
         assert_eq!(
-            checkin(
-                USER,
-                now,
-                KST,
-                Some(now),
-                0,
-                &DEFAULT_CHECKIN_REWARD,
-                &mut rng
-            ),
+            checkin(USER, now, KST, Some(now), 0, &CHECKIN_REWARD, &mut rng),
             Err(CheckinError::AlreadyCheckedIn)
         );
         assert_eq!(rng.last_bps, None);
@@ -370,7 +350,7 @@ mod tests {
     #[test]
     fn rejects_invalid_rules() {
         let now = utc("2026-12-06T03:00:00Z");
-        let base = DEFAULT_CHECKIN_REWARD;
+        let base = CHECKIN_REWARD;
         let invalid = [
             CheckinReward {
                 min: 9,
@@ -405,7 +385,7 @@ mod tests {
         let now = utc("2026-12-06T03:00:00Z");
         let rules = CheckinReward {
             bonus: 0,
-            ..DEFAULT_CHECKIN_REWARD
+            ..CHECKIN_REWARD
         };
         assert_eq!(
             checkin(USER, now, KST, None, 0, &rules, &mut FixedRng::new(true, 1)),
@@ -415,7 +395,7 @@ mod tests {
 
     #[test]
     fn default_rules_are_valid_and_average_near_100() {
-        let r = DEFAULT_CHECKIN_REWARD;
+        let r = CHECKIN_REWARD;
         assert!(r.is_valid());
         // 기댓값을 bps 단위 정수로 계산합니다.
         let p = i64::from(r.bonus_bps);

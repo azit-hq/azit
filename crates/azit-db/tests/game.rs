@@ -4,6 +4,7 @@ use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 
 use azit_core::coinflip::{CoinSide, CoinflipError, CoinflipRng};
+use azit_core::fixtures::COINFLIP_RULES;
 use azit_core::game::{BetAmount, BetError};
 use azit_core::settings::CoinflipSettings;
 use azit_core::user::UserId;
@@ -53,7 +54,9 @@ async fn flip(
         ALICE,
         amount,
         choice,
-        &CoinflipSettings::default(),
+        &CoinflipSettings {
+            rules: COINFLIP_RULES,
+        },
         &mut rng,
     )
     .await?;

@@ -18,4 +18,5 @@ uuid = { version = "1.29.3", features = ["v4"] }
 workspace = true
 
 [dev-dependencies]
+azit-core = { path = "../azit-core", features = ["fixtures"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "time"] }

@@ -5,6 +5,7 @@ use sqlx::PgPool;
 
 use azit_core::fishing::{FishingRng, ReelOutcome, SpeciesId};
 use azit_core::fishing_settings::FishingSettings;
+use azit_core::fixtures;
 use azit_core::user::UserId;
 use azit_db::fishing::{self, FishError};
 use azit_db::fishing_shop::{self, SellTarget};
@@ -38,7 +39,7 @@ fn day() -> NaiveDate {
 }
 
 fn settings() -> FishingSettings {
-    let mut settings = FishingSettings::default();
+    let mut settings = FishingSettings::from_entries(fixtures::SETTINGS.iter().copied()).unwrap();
     settings.bottle.catch_bps = 0;
     settings.todays_fish_bonus = 0;
     settings

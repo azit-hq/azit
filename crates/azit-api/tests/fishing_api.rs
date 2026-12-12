@@ -12,6 +12,7 @@ use azit_core::fishing_settings::{
     FISHING_BOTTLE_CATCH_BPS, FISHING_TODAYS_FISH_BONUS, FISHING_WAIT_MAX_MS, FISHING_WAIT_MIN_MS,
     FISHING_WINDOW_MS,
 };
+use azit_core::fixtures;
 use azit_core::settings::{
     CHECKIN_BONUS, CHECKIN_BONUS_BPS, CHECKIN_REWARD_MAX, CHECKIN_REWARD_MIN,
     CHECKIN_REWARD_MULTIPLE,
@@ -43,7 +44,7 @@ struct Reply {
 
 async fn app(pool: PgPool) -> Router {
     let mut conn = pool.acquire().await.unwrap();
-    for (key, value) in TEST_SETTINGS {
+    for (key, value) in fixtures::SETTINGS.iter().chain(&TEST_SETTINGS) {
         settings::upsert(&mut conn, key, value).await.unwrap();
     }
     let id: i64 = sqlx::query_scalar(

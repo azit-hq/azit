@@ -57,7 +57,7 @@ Azit 레포에서 작업하는 AI 어시스턴트용 지침. 설계 전체는 [d
 ## 설정 3층
 
 1. 인프라·시크릿: 환경변수(`AZIT_*`, `DISCORD_*`). `.env` 커밋 금지, `.env.example`만. 시작 시 검증(fail fast).
-2. 운영 설정: DB(`platform_settings`, `guild_settings`, `settings_history`). 기본값은 코드.
+2. 운영 설정: DB(`platform_settings`, `guild_settings`, `settings_history`). 기본값은 `crates/azit-api/defaults.toml`에만 두고, API가 시작할 때 DB에 없는 키만 채운다. 코드에는 키만 둔다. 테스트는 `azit_core::fixtures`의 고정값을 쓴다.
 3. 규칙·구조: 코드에만.
 
 ## 검증 명령어

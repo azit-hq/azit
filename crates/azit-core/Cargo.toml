@@ -10,5 +10,9 @@ publish.workspace = true
 [dependencies]
 chrono = { version = "0.4.45", default-features = false }
 
+[features]
+# 다른 crate의 테스트가 쓰는 고정 설정값
+fixtures = []
+
 [lints]
 workspace = true

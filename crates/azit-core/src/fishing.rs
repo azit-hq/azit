@@ -10,27 +10,6 @@ pub const GRADE_COUNT: usize = 6;
 /// 길이 분포 지수의 최댓값. 더 크면 정수 계산이 넘칠 수 있습니다.
 pub const MAX_LENGTH_EXPONENT: u32 = 5;
 
-/// 어종·길이 규칙 기본값 (시즌 0 초기값)
-pub const DEFAULT_CATCH_RULES: CatchRules = CatchRules {
-    grade_weights: [62_825, 30_000, 5_000, 2_000, 100, 25],
-    rod_rare_bonus_bps: 500,
-    variant_bps: 100,
-    length_exponent: 2,
-    price_scale_bps: 10_000,
-};
-
-/// 판 시간 기본값
-pub const DEFAULT_CAST_TIMING: CastTimingRules = CastTimingRules {
-    wait_min_ms: 3_000,
-    wait_max_ms: 10_000,
-    window_ms: 2_000,
-    window_ms_per_level: 100,
-    grace_ms: 5_000,
-};
-
-/// 등급별 평균 가치 기본값
-pub const DEFAULT_GRADE_VALUES: [i64; GRADE_COUNT] = [5, 12, 40, 120, 1_500, 5_000];
-
 /// 물고기 등급
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Grade {
@@ -495,6 +474,7 @@ fn day_hash(day_number: i64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{CAST_TIMING, CATCH_RULES, GRADE_VALUES};
 
     const ALICE: UserId = UserId(1);
 
@@ -555,7 +535,7 @@ mod tests {
     fn rejects_invalid_rules_and_empty_pool() {
         let rules = CatchRules {
             length_exponent: 0,
-            ..DEFAULT_CATCH_RULES
+            ..CATCH_RULES
         };
         let pool = [species(1, Grade::Common)];
         assert_eq!(
@@ -563,7 +543,7 @@ mod tests {
             Err(FishingError::InvalidRules)
         );
         assert_eq!(
-            draw_catch(&[], 0, &DEFAULT_CATCH_RULES, &mut SeqRng(vec![])),
+            draw_catch(&[], 0, &CATCH_RULES, &mut SeqRng(vec![])),
             Err(FishingError::NoSpecies)
         );
     }
@@ -573,7 +553,7 @@ mod tests {
         let pool = [species(1, Grade::Epic)];
         let mut rng = Lcg(7);
         for _ in 0..100 {
-            let catch = draw_catch(&pool, 0, &DEFAULT_CATCH_RULES, &mut rng).unwrap();
+            let catch = draw_catch(&pool, 0, &CATCH_RULES, &mut rng).unwrap();
             assert_eq!(catch.grade, Grade::Epic);
         }
     }
@@ -581,15 +561,10 @@ mod tests {
     #[test]
     fn grade_roll_follows_weights() {
         let pool = [species(1, Grade::Common), species(2, Grade::Uncommon)];
-        let common = u64::from(DEFAULT_CATCH_RULES.grade_weights[0]);
-        let first = draw_catch(
-            &pool,
-            0,
-            &DEFAULT_CATCH_RULES,
-            &mut SeqRng(vec![common - 1]),
-        );
+        let common = u64::from(CATCH_RULES.grade_weights[0]);
+        let first = draw_catch(&pool, 0, &CATCH_RULES, &mut SeqRng(vec![common - 1]));
         assert_eq!(first.unwrap().species, SpeciesId(1));
-        let second = draw_catch(&pool, 0, &DEFAULT_CATCH_RULES, &mut SeqRng(vec![common]));
+        let second = draw_catch(&pool, 0, &CATCH_RULES, &mut SeqRng(vec![common]));
         assert_eq!(second.unwrap().species, SpeciesId(2));
     }
 
@@ -600,7 +575,7 @@ mod tests {
             let mut rng = Lcg(42);
             (0..20_000)
                 .filter(|_| {
-                    draw_catch(&pool, level, &DEFAULT_CATCH_RULES, &mut rng)
+                    draw_catch(&pool, level, &CATCH_RULES, &mut rng)
                         .unwrap()
                         .grade
                         == Grade::Rare
@@ -621,14 +596,9 @@ mod tests {
         };
         let pool = [original, variant];
         // 순서: 등급, 어종, 변종 확률, 변종 선택, 길이
-        let caught = draw_catch(&pool, 0, &DEFAULT_CATCH_RULES, &mut SeqRng(vec![0, 0, 0]));
+        let caught = draw_catch(&pool, 0, &CATCH_RULES, &mut SeqRng(vec![0, 0, 0]));
         assert_eq!(caught.unwrap().species, SpeciesId(9));
-        let missed = draw_catch(
-            &pool,
-            0,
-            &DEFAULT_CATCH_RULES,
-            &mut SeqRng(vec![0, 0, 9_999]),
-        );
+        let missed = draw_catch(&pool, 0, &CATCH_RULES, &mut SeqRng(vec![0, 0, 9_999]));
         assert_eq!(missed.unwrap().species, SpeciesId(1));
     }
 
@@ -639,7 +609,7 @@ mod tests {
             ..species(9, Grade::Rare)
         };
         assert_eq!(
-            draw_catch(&[variant], 0, &DEFAULT_CATCH_RULES, &mut SeqRng(vec![])),
+            draw_catch(&[variant], 0, &CATCH_RULES, &mut SeqRng(vec![])),
             Err(FishingError::NoSpecies)
         );
     }
@@ -649,11 +619,7 @@ mod tests {
         let pool = [species(1, Grade::Common)];
         let mut rng = Lcg(3);
         let lengths: Vec<i32> = (0..10_000)
-            .map(|_| {
-                draw_catch(&pool, 0, &DEFAULT_CATCH_RULES, &mut rng)
-                    .unwrap()
-                    .length
-            })
+            .map(|_| draw_catch(&pool, 0, &CATCH_RULES, &mut rng).unwrap().length)
             .collect();
         assert!(lengths.iter().all(|l| (100..=500).contains(l)));
         let small = lengths.iter().filter(|l| **l < 180).count();
@@ -666,14 +632,9 @@ mod tests {
     #[test]
     fn length_extremes() {
         let pool = [species(1, Grade::Common)];
-        let min = draw_catch(&pool, 0, &DEFAULT_CATCH_RULES, &mut SeqRng(vec![0, 0, 0]));
+        let min = draw_catch(&pool, 0, &CATCH_RULES, &mut SeqRng(vec![0, 0, 0]));
         assert_eq!(min.unwrap().length, 100);
-        let max = draw_catch(
-            &pool,
-            0,
-            &DEFAULT_CATCH_RULES,
-            &mut SeqRng(vec![0, 0, 10_000]),
-        );
+        let max = draw_catch(&pool, 0, &CATCH_RULES, &mut SeqRng(vec![0, 0, 10_000]));
         assert_eq!(max.unwrap().length, 500);
     }
 
@@ -703,12 +664,12 @@ mod tests {
     #[test]
     fn first_catch_bonus_skips_junk() {
         let fish = species(1, Grade::Rare);
-        assert_eq!(first_catch_bonus(&fish, &DEFAULT_GRADE_VALUES, 5), 200);
+        assert_eq!(first_catch_bonus(&fish, &GRADE_VALUES, 5), 200);
         let junk = Species {
             is_junk: true,
             ..fish
         };
-        assert_eq!(first_catch_bonus(&junk, &DEFAULT_GRADE_VALUES, 5), 0);
+        assert_eq!(first_catch_bonus(&junk, &GRADE_VALUES, 5), 0);
     }
 
     #[test]
@@ -734,7 +695,7 @@ mod tests {
 
     #[test]
     fn timing_uses_rod_level_and_grace() {
-        let timing = cast_timing(at(0), 4_000, 3, &DEFAULT_CAST_TIMING);
+        let timing = cast_timing(at(0), 4_000, 3, &CAST_TIMING);
         assert_eq!(timing.bite_at, at(4_000));
         assert_eq!(timing.window_ms, 2_300);
         assert_eq!(timing.expires_at, at(4_000 + 2_300 + 5_000));
@@ -746,7 +707,7 @@ mod tests {
     fn wait_is_within_range() {
         let mut rng = Lcg(1);
         for _ in 0..1_000 {
-            let wait = draw_wait_ms(&DEFAULT_CAST_TIMING, &mut rng);
+            let wait = draw_wait_ms(&CAST_TIMING, &mut rng);
             assert!((3_000..=10_000).contains(&wait));
         }
     }

@@ -1,8 +1,13 @@
 use std::fmt;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 /// internal 리스너 주소 기본값
 pub const DEFAULT_INTERNAL_ADDR: &str = "0.0.0.0:8081";
+
+/// 운영 설정 기본값 파일 경로 기본값. 개발 중 `cargo run`으로 띄울 때 씁니다.
+pub const DEFAULT_SETTINGS_DEFAULTS_PATH: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/defaults.toml");
 
 /// 서비스 키 최소 길이 (바이트)
 pub const MIN_SERVICE_KEY_LEN: usize = 32;
@@ -14,6 +19,8 @@ pub struct Config {
     pub internal_addr: SocketAddr,
     /// 봇이 internal API를 부를 때 쓰는 키
     pub service_key: String,
+    /// 운영 설정 기본값 파일 (`defaults.toml`)
+    pub settings_defaults: PathBuf,
 }
 
 /// 설정을 읽지 못한 이유
@@ -43,10 +50,16 @@ impl Config {
             return Err(ConfigError::Invalid(SERVICE_KEY));
         }
 
+        let settings_defaults = lookup(SETTINGS_DEFAULTS)
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| DEFAULT_SETTINGS_DEFAULTS_PATH.to_owned())
+            .into();
+
         Ok(Config {
             database_url,
             internal_addr,
             service_key,
+            settings_defaults,
         })
     }
 }
@@ -57,6 +70,7 @@ impl fmt::Debug for Config {
             .field("database_url", &REDACTED)
             .field("internal_addr", &self.internal_addr)
             .field("service_key", &REDACTED)
+            .field("settings_defaults", &self.settings_defaults)
             .finish()
     }
 }
@@ -75,6 +89,7 @@ impl std::error::Error for ConfigError {}
 const DATABASE_URL: &str = "AZIT_DATABASE_URL";
 const INTERNAL_ADDR: &str = "AZIT_INTERNAL_ADDR";
 const SERVICE_KEY: &str = "AZIT_SERVICE_KEY";
+const SETTINGS_DEFAULTS: &str = "AZIT_SETTINGS_DEFAULTS";
 const REDACTED: &str = "<redacted>";
 
 fn required(
@@ -121,5 +136,24 @@ mod tests {
         let debug = format!("{config:?}");
         assert!(!debug.contains("secret"));
         assert!(!debug.contains(KEY));
+    }
+
+    #[test]
+    fn settings_defaults_path_can_be_overridden() {
+        let config = load(&[(DATABASE_URL, URL), (SERVICE_KEY, KEY)]).unwrap();
+        assert_eq!(
+            config.settings_defaults,
+            PathBuf::from(DEFAULT_SETTINGS_DEFAULTS_PATH)
+        );
+        let config = load(&[
+            (DATABASE_URL, URL),
+            (SERVICE_KEY, KEY),
+            (SETTINGS_DEFAULTS, "/etc/azit/defaults.toml"),
+        ])
+        .unwrap();
+        assert_eq!(
+            config.settings_defaults,
+            PathBuf::from("/etc/azit/defaults.toml")
+        );
     }
 }

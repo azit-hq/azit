@@ -2,17 +2,6 @@ use crate::game::{self, BetAmount, BetError, BetLimits, SettleError};
 use crate::ledger::LedgerEntry;
 use crate::user::UserId;
 
-/// 동전 뒤집기 규칙 기본값 (임시값)
-pub const DEFAULT_COINFLIP_RULES: CoinflipRules = CoinflipRules {
-    limits: BetLimits {
-        min: 1,
-        max: i64::MAX,
-    },
-    win_bonus_bps: 5_000,
-    loss_divisor_min: 1,
-    loss_divisor_max: 10,
-};
-
 /// 동전의 면
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CoinSide {
@@ -140,10 +129,11 @@ fn loss_amount(bet: i64, divisor: u32) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::COINFLIP_RULES;
     use crate::ledger::LedgerReason;
 
     const ALICE: UserId = UserId(1);
-    const RULES: CoinflipRules = DEFAULT_COINFLIP_RULES;
+    const RULES: CoinflipRules = COINFLIP_RULES;
 
     struct FixedRng {
         side: CoinSide,

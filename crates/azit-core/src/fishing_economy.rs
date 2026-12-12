@@ -3,17 +3,6 @@ use crate::game::BPS_SCALE;
 use crate::ledger::{LedgerEntry, LedgerReason};
 use crate::user::UserId;
 
-/// 낚싯대 강화 규칙 기본값
-pub const DEFAULT_ENHANCE_RULES: EnhanceRules = EnhanceRules {
-    base_cost: 200,
-    cost_growth_bps: 16_000,
-    success_start_bps: 9_000,
-    success_step_bps: 1_000,
-    success_min_bps: 3_000,
-    drop_from_level: 5,
-    max_level: 30,
-};
-
 /// 하루 판매 체감 구간
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SaleTier {
@@ -105,24 +94,6 @@ pub enum EnhanceError {
     /// 비용 계산이 `i64`를 넘는 경우
     CostOverflow,
     InsufficientFunds,
-}
-
-/// 하루 판매 체감 기본값: 0~400 1배, 400~800 0.5배, 800 초과 0.2배
-pub fn default_sale_tiers() -> Vec<SaleTier> {
-    vec![
-        SaleTier {
-            up_to: Some(400),
-            bps: 10_000,
-        },
-        SaleTier {
-            up_to: Some(800),
-            bps: 5_000,
-        },
-        SaleTier {
-            up_to: None,
-            bps: 2_000,
-        },
-    ]
 }
 
 /// 물고기를 팔고 지급 항목을 만듭니다. 오늘 판 금액에 따라 체감이 붙습니다.
@@ -305,6 +276,7 @@ fn diminished_payout(raw_value: i64, sold_today: i64, tiers: &[SaleTier]) -> i64
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{ENHANCE_RULES, sale_tiers};
 
     const ALICE: UserId = UserId(1);
 
@@ -318,7 +290,7 @@ mod tests {
 
     #[test]
     fn sale_pays_full_price_below_first_tier() {
-        let sale = sell(ALICE, 100, 0, 10, &default_sale_tiers()).unwrap();
+        let sale = sell(ALICE, 100, 0, 10, &sale_tiers()).unwrap();
         assert_eq!(sale.payout, 100);
         let entry = sale.entry.unwrap();
         assert_eq!(entry.balance_after, 110);
@@ -327,7 +299,7 @@ mod tests {
 
     #[test]
     fn sale_diminishes_across_tiers() {
-        let tiers = default_sale_tiers();
+        let tiers = sale_tiers();
         // 300~400은 1배(100), 400~800은 0.5배(200), 800~900은 0.2배(20)
         assert_eq!(sell(ALICE, 600, 300, 0, &tiers).unwrap().payout, 320);
         assert_eq!(sell(ALICE, 50, 1_000, 0, &tiers).unwrap().payout, 10);
@@ -335,18 +307,18 @@ mod tests {
 
     #[test]
     fn zero_payout_has_no_entry() {
-        let sale = sell(ALICE, 0, 0, 0, &default_sale_tiers()).unwrap();
+        let sale = sell(ALICE, 0, 0, 0, &sale_tiers()).unwrap();
         assert_eq!(sale.entry, None);
     }
 
     #[test]
     fn rejects_bad_sale_input() {
         assert_eq!(
-            sell(ALICE, -1, 0, 0, &default_sale_tiers()),
+            sell(ALICE, -1, 0, 0, &sale_tiers()),
             Err(SaleError::NegativeValue)
         );
         assert_eq!(
-            sell(ALICE, 1, 0, i64::MAX, &default_sale_tiers()),
+            sell(ALICE, 1, 0, i64::MAX, &sale_tiers()),
             Err(SaleError::BalanceOverflow)
         );
         let open_middle = [
@@ -386,7 +358,7 @@ mod tests {
 
     #[test]
     fn enhance_cost_and_rate_follow_rules() {
-        let rules = DEFAULT_ENHANCE_RULES;
+        let rules = ENHANCE_RULES;
         assert_eq!(enhance_cost(0, &rules), Some(200));
         assert_eq!(enhance_cost(1, &rules), Some(320));
         assert_eq!(enhance_cost(2, &rules), Some(512));
@@ -398,7 +370,7 @@ mod tests {
 
     #[test]
     fn enhance_success_raises_level() {
-        let result = enhance(ALICE, 0, 1_000, &DEFAULT_ENHANCE_RULES, &mut FixedRng(0)).unwrap();
+        let result = enhance(ALICE, 0, 1_000, &ENHANCE_RULES, &mut FixedRng(0)).unwrap();
         assert!(result.success);
         assert_eq!(result.to_level, 1);
         assert_eq!(result.entry.amount, -200);
@@ -407,7 +379,7 @@ mod tests {
 
     #[test]
     fn enhance_failure_keeps_or_drops_level() {
-        let rules = DEFAULT_ENHANCE_RULES;
+        let rules = ENHANCE_RULES;
         let low = enhance(ALICE, 4, 10_000, &rules, &mut FixedRng(9_999)).unwrap();
         assert!(!low.success);
         assert_eq!(low.to_level, 4);
@@ -417,7 +389,7 @@ mod tests {
 
     #[test]
     fn enhance_rejects_max_level_and_poor_users() {
-        let rules = DEFAULT_ENHANCE_RULES;
+        let rules = ENHANCE_RULES;
         assert_eq!(
             enhance(ALICE, rules.max_level, i64::MAX, &rules, &mut FixedRng(0)),
             Err(EnhanceError::MaxLevel)
