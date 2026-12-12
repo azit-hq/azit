@@ -8,6 +8,7 @@ from azit_bot.api import ApiError, AzitClient, CheckinOdds, CheckinResult, Ledge
 from azit_bot.currency import Currency
 from azit_bot.odds_text import checkin_odds_line
 from azit_bot.ui import ACCENT_GOLD, ACCENT_SUCCESS, Card, send_card, send_error
+from azit_bot.wallet_view import WalletView
 
 # Discord 정수 옵션의 최댓값(2^53 - 1)입니다. 넘으면 명령어 등록이 400으로 실패합니다.
 DISCORD_MAX_INT = 2**53 - 1
@@ -38,14 +39,7 @@ class Wallet(commands.Cog):
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        await send_card(
-            interaction,
-            Card(
-                f"💰 {interaction.user.display_name}님의 지갑",
-                f"## {self.format_amount(wallet.balance)}",
-                ACCENT_GOLD,
-            ),
-        )
+        await self.open_view(interaction, WalletView(self, interaction.user, wallet.balance))
 
     @app_commands.command(name=_("checkin"), description=_("Check in for today's reward"))
     async def checkin(self, interaction: discord.Interaction) -> None:
@@ -98,20 +92,19 @@ class Wallet(commands.Cog):
     ) -> None:
         try:
             page = await self.api.ledger(interaction.user.id, count)
+            wallet = await self.api.wallet(interaction.user.id)
             await self.currency.refresh(interaction.user.id)
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        entries = page.entries[:MAX_LEDGER_COUNT]
-        body = "\n".join(self.format_entry(entry) for entry in entries) or "거래 내역이 없습니다."
-        await send_card(
-            interaction,
-            Card(
-                f"📒 {interaction.user.display_name}님의 거래 내역",
-                body,
-                footer=f"최근 {len(entries)}건",
-            ),
+        view = WalletView(self, interaction.user, wallet.balance, screen="ledger", ledger=page)
+        await self.open_view(interaction, view)
+
+    async def open_view(self, interaction: discord.Interaction, view: WalletView) -> None:
+        await interaction.response.send_message(
+            view=view, allowed_mentions=discord.AllowedMentions.none()
         )
+        view.message = await interaction.original_response()
 
     async def checkin_odds(self, interaction: discord.Interaction) -> CheckinOdds | None:
         """출석 카드 꼬리말에 붙일 보상 범위입니다. 못 받아 오면 빼고 보여 줍니다."""
