@@ -31,6 +31,8 @@ class HomeData:
 class FishingHomeView(PanelView):
     """던지기·낚시터·보관함·도감·수족관으로 가는 낚시 허브"""
 
+    reopen_kind = "home"
+
     def __init__(
         self,
         cog: Fishing,

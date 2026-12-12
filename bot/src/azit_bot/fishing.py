@@ -450,19 +450,8 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         spot: str | None = None,
     ) -> None:
         """지금 메시지를 낚시 홈·낚시터·보관함·도감·수족관 화면으로 바꿉니다."""
-        user = interaction.user
         try:
-            view: PanelView
-            if key == "home":
-                view = FishingHomeView(self, user, await self.home_data(user.id), spot)
-            elif key == "spots":
-                view = SpotsView(self, user, await self.fishing.spots(user.id))
-            elif key == "storage":
-                view = StorageView(self, user, await self.fishing.storage(user.id))
-            elif key == "dex":
-                view = DexView(self, user, await self.fishing.dex(user.id))
-            else:
-                view = AquariumView(self, user, await self.fishing.aquarium(user.id))
+            view = await self.load_screen(interaction.user, key, spot)
         except ApiError as err:
             await send_error(interaction, err.message)
             return
@@ -470,6 +459,25 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
             old.stop()
         await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
         view.message = await interaction.original_response()
+
+    async def open_screen(self, interaction: discord.Interaction, key: str) -> None:
+        """누른 사람의 낚시 화면을 새 메시지로 엽니다. [다시 열기] 버튼이 씁니다."""
+        await self.open_panel(
+            interaction, lambda: self.load_screen(interaction.user, key), lambda view: view
+        )
+
+    async def load_screen(
+        self, user: discord.User | discord.Member, key: str, spot: str | None = None
+    ) -> PanelView:
+        if key == "home":
+            return FishingHomeView(self, user, await self.home_data(user.id), spot)
+        if key == "spots":
+            return SpotsView(self, user, await self.fishing.spots(user.id))
+        if key == "storage":
+            return StorageView(self, user, await self.fishing.storage(user.id))
+        if key == "dex":
+            return DexView(self, user, await self.fishing.dex(user.id))
+        return AquariumView(self, user, await self.fishing.aquarium(user.id))
 
     async def home_data(self, user_id: int) -> HomeData:
         storage, dex, today, spots = await asyncio.gather(

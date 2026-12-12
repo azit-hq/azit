@@ -12,6 +12,7 @@ from azit_bot.game import Game
 from azit_bot.help import Help
 from azit_bot.i18n import KoreanTranslator
 from azit_bot.inventory import Inventory
+from azit_bot.ui import ReopenButton
 from azit_bot.wallet import Wallet
 
 log = logging.getLogger(__name__)
@@ -34,9 +35,15 @@ class AzitBot(commands.Bot):
         wallet = Wallet(self.api, self.currency)
         await self.add_cog(wallet)
         self.tree.add_command(wallet.send_menu)
-        await self.add_cog(Game(self.api, self.currency))
+        game = Game(self.api, self.currency)
+        await self.add_cog(game)
         fishing = Fishing(FishingApi(self.api), self.currency)
         await self.add_cog(fishing)
+        ReopenButton.openers.update(
+            {"wallet": wallet.open_hub, "coin": game.open_panel}
+            | dict.fromkeys(("home", "spots", "storage", "dex", "aquarium"), fishing.open_screen)
+        )
+        self.add_dynamic_items(ReopenButton)
         await self.add_cog(Inventory(self.api, fishing))
         await self.add_cog(Help(self.api, fishing))
         if self.settings.discord_dev_guild_id is None:

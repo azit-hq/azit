@@ -36,6 +36,10 @@ class Wallet(commands.Cog):
 
     @app_commands.command(name=_("wallet"), description=_("Show your balance"))
     async def wallet(self, interaction: discord.Interaction) -> None:
+        await self.open_hub(interaction)
+
+    async def open_hub(self, interaction: discord.Interaction, kind: str = "wallet") -> None:
+        """누른 사람의 지갑 허브를 새로 엽니다. [다시 열기] 버튼도 이걸 씁니다."""
         try:
             wallet = await self.api.wallet(interaction.user.id)
             await self.currency.refresh(interaction.user.id)

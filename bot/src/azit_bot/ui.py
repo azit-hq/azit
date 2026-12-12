@@ -1,5 +1,9 @@
+from __future__ import annotations
+
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import ClassVar
 
 import discord
 
@@ -11,6 +15,17 @@ ACCENT_WATER = discord.Colour(0x3498DB)
 ACCENT_MUTED = discord.Colour(0x99AAB5)
 NOT_YOURS_MESSAGE = "다른 사람의 화면입니다."
 AVATAR_SIZE = 128
+EXPIRED_MESSAGE = "이 버튼은 더 이상 쓸 수 없습니다. 명령어로 다시 열어 주세요."
+# [다시 열기] 버튼: 화면 종류 → (이름, 이모지)
+REOPEN_LABELS = {
+    "wallet": ("지갑 열기", "💰"),
+    "coin": ("동전 열기", "🪙"),
+    "home": ("낚시 홈 열기", "🎣"),
+    "storage": ("보관함 열기", "🧺"),
+    "dex": ("도감 열기", "📖"),
+    "aquarium": ("수족관 열기", "🐠"),
+    "spots": ("낚시터 열기", "🗺️"),
+}
 BUSY_MESSAGE = "앞의 조작을 처리하는 중입니다. 잠시 뒤 다시 눌러 주세요."
 
 
@@ -29,8 +44,52 @@ class Card:
     thumbnail: str | None = None
 
 
+type Opener = Callable[[discord.Interaction, str], Awaitable[None]]
+
+
+class ReopenButton(
+    discord.ui.DynamicItem[discord.ui.Button], template=r"azit:open:(?P<kind>[a-z]+)"
+):
+    """시간이 지나도, 봇을 다시 켜도 동작하는 버튼. 누른 사람의 화면을 새로 엽니다."""
+
+    # 화면 종류별로 여는 함수입니다. 봇이 시작할 때 채웁니다.
+    openers: ClassVar[dict[str, Opener]] = {}
+
+    def __init__(self, kind: str) -> None:
+        label, emoji = REOPEN_LABELS.get(kind, ("다시 열기", "🔄"))
+        super().__init__(
+            discord.ui.Button(
+                label=label,
+                emoji=emoji,
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"azit:open:{kind}",
+            )
+        )
+        self.kind = kind
+
+    @classmethod
+    async def from_custom_id(
+        cls,
+        interaction: discord.Interaction,
+        item: discord.ui.Item,  # type: ignore[type-arg]
+        match: re.Match[str],
+        /,
+    ) -> ReopenButton:
+        return cls(match["kind"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:  # type: ignore[override]
+        opener = self.openers.get(self.kind)
+        if opener is None:
+            await send_error(interaction, EXPIRED_MESSAGE)
+            return
+        await opener(interaction, self.kind)
+
+
 class OwnedLayoutView(discord.ui.LayoutView):
     """명령어를 쓴 사람만 버튼·메뉴를 누를 수 있는 화면"""
+
+    # 남이 누르거나 시간이 지났을 때 보여 줄 [다시 열기] 버튼의 화면 종류
+    reopen_kind: str | None = None
 
     def __init__(self, owner_id: int, *, timeout: float | None = 180.0) -> None:
         super().__init__(timeout=timeout)
@@ -39,7 +98,16 @@ class OwnedLayoutView(discord.ui.LayoutView):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
-            await interaction.response.send_message(NOT_YOURS_MESSAGE, ephemeral=True)
+            if self.reopen_kind is None:
+                await interaction.response.send_message(NOT_YOURS_MESSAGE, ephemeral=True)
+            else:
+                view = discord.ui.LayoutView(timeout=None)
+                view.add_item(
+                    container(
+                        Card(NOT_YOURS_MESSAGE, accent=ACCENT_MUTED), reopen_row(self.reopen_kind)
+                    )
+                )
+                await interaction.response.send_message(view=view, ephemeral=True)
             return False
         if self.busy:
             await interaction.response.send_message(BUSY_MESSAGE, ephemeral=True)
@@ -75,6 +143,10 @@ def container(card: Card, *extra: discord.ui.Item) -> discord.ui.Container:
         box.add_item(discord.ui.Separator())
         box.add_item(discord.ui.TextDisplay(f"-# {card.footer}"))
     return box
+
+
+def reopen_row(kind: str) -> discord.ui.ActionRow:
+    return discord.ui.ActionRow(ReopenButton(kind))
 
 
 def card_view(card: Card) -> discord.ui.LayoutView:
