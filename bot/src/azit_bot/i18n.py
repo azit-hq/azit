@@ -71,7 +71,7 @@ KOREAN: dict[str, str] = {
     "letter": "편지",
     "Throw a message in a bottle": "병 편지를 띄웁니다",
     "message": "내용",
-    "Message to send": "편지 내용",
+    "Message to send (opens a form if empty)": "편지 내용 (비우면 입력창이 열립니다)",
     "delete_letter": "편지삭제",
     "Delete a message in a bottle": "병 편지를 지웁니다 (관리자)",
     "Letter number": "편지 번호",
