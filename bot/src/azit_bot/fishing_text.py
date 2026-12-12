@@ -16,8 +16,17 @@ from azit_bot.fishing_api import (
     Spots,
     Stack,
     Storage,
+    Upgrade,
 )
-from azit_bot.ui import ACCENT_DANGER, ACCENT_MUTED, Card
+from azit_bot.ui import (
+    ACCENT_DANGER,
+    ACCENT_GOLD,
+    ACCENT_INFO,
+    ACCENT_MUTED,
+    ACCENT_SUCCESS,
+    ACCENT_WATER,
+    Card,
+)
 
 type Money = Callable[[int], str]
 
@@ -53,6 +62,16 @@ GRADE_EMOJIS = {
     "legendary": "🦈",
     "mythic": "🐉",
 }
+DUEL_ACCENTS = {
+    "pending": ACCENT_INFO,
+    "active": ACCENT_WATER,
+    "settled": ACCENT_GOLD,
+    "declined": ACCENT_MUTED,
+    "expired": ACCENT_MUTED,
+}
+RANK_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+# 카드 본문 길이 한도(4000자)를 넘지 않도록 목록은 이만큼만 보여 줍니다.
+LIST_LIMIT = 25
 # 이 등급부터는 결과 카드를 크게 보여 줍니다.
 LARGE_GRADES = frozenset({"epic", "legendary", "mythic"})
 MM_PER_M = 1_000
@@ -156,30 +175,36 @@ def fish_name(fish: CaughtFish) -> str:
 
 
 def fish_emoji(fish: CaughtFish) -> str:
-    return "🥾" if fish.species.is_junk else GRADE_EMOJIS[fish.species.grade]
+    return stack_emoji(fish.species)
 
 
-def format_storage(storage: Storage, money: Money) -> str:
-    """보관함과 낚싯대를 표시합니다."""
-    lines = [f"🧺 **{storage.name}** {storage.held:,}/{storage.capacity:,}마리"]
-    lines.extend(
-        f"- {species_label(s.species)} {format_length(s.length)} {s.quantity:,}마리 "
-        f"(마리당 {money(s.value)})"
-        for s in storage.stacks
-    )
-    if storage.next_upgrade_cost is not None:
-        lines.append(f"보관함 업그레이드 비용: {money(storage.next_upgrade_cost)}")
-    if storage.rod_level is None:
-        lines.append("🎣 낚싯대: 아직 없음 (처음 낚시할 때 받습니다)")
-    else:
-        lines.append(f"🎣 낚싯대: +{storage.rod_level}")
+def storage_card(storage: Storage, money: Money, owner: str) -> Card:
+    """보관함과 낚싯대 카드를 만듭니다."""
+    shown = storage.stacks[:LIST_LIMIT]
+    lines = [
+        f"{stack_emoji(s.species)} {species_label(s.species)} {format_length(s.length)} "
+        f"{s.quantity:,}마리 · 마리당 {money(s.value)}"
+        for s in shown
+    ]
+    if hidden := len(storage.stacks) - len(shown):
+        lines.append(f"-# 외 {hidden:,}묶음")
+    body = "\n".join(lines) or "보관함이 비어 있습니다."
+    total = sum(s.value * s.quantity for s in storage.stacks)
+    rod = "🎣 낚싯대: 아직 없음 (처음 낚시할 때 받습니다)"
+    if storage.rod_level is not None:
+        rod = f"🎣 낚싯대 **+{storage.rod_level}**"
     if storage.next_enhance is not None:
         enhance = storage.next_enhance
         risk = ", 실패 시 1단계 하락" if enhance.drops_on_failure else ""
-        lines.append(
-            f"다음 강화: {money(enhance.cost)}, 성공 확률 {format_bps(enhance.success_bps)}{risk}"
+        rod += (
+            f"\n-# 다음 강화 {money(enhance.cost)} · 성공 확률 {format_bps(enhance.success_bps)}"
+            f"{risk}"
         )
-    return "\n".join(lines)
+    return Card(
+        f"🧺 {owner}님의 {storage.name} · {storage.held:,}/{storage.capacity:,}마리",
+        f"{body}\n\n**총 가치** {money(total)}\n{rod}",
+        ACCENT_WATER,
+    )
 
 
 def format_sale(sale: Sale, money: Money) -> str:
@@ -201,64 +226,104 @@ def format_enhancement(result: Enhancement, money: Money) -> str:
     return f"💨 강화 실패... 낚싯대는 +{result.from_level} 그대로입니다. {balance}"
 
 
-def format_aquarium(aquarium: Aquarium, money: Money) -> str:
-    lines = [f"🐠 수족관 {len(aquarium.fish)}/{aquarium.slots}칸"]
-    lines.extend(
-        f"- `#{fish.id}` {species_label(fish.species)} {format_length(fish.length)}"
+def upgrade_card(name: str, up: Upgrade, money: Money) -> Card:
+    return Card(
+        f"⬆️ {name} 업그레이드",
+        f"{name}을 **{up.level}단계**로 올렸습니다.",
+        ACCENT_SUCCESS,
+        f"비용 {money(up.cost)} · 잔액 {money(up.balance)}",
+    )
+
+
+def enhancement_card(result: Enhancement, money: Money) -> Card:
+    accent = ACCENT_SUCCESS if result.success else ACCENT_DANGER
+    return Card("🎣 낚싯대 강화", format_enhancement(result, money), accent)
+
+
+def aquarium_card(aquarium: Aquarium, money: Money, owner: str) -> Card:
+    lines = [
+        f"`#{fish.id}` {stack_emoji(fish.species)} {species_label(fish.species)} "
+        f"{format_length(fish.length)}"
         for fish in aquarium.fish
-    )
+    ]
+    footer = None
     if aquarium.next_expand_cost is not None:
-        lines.append(f"칸 늘리기 비용: {money(aquarium.next_expand_cost)}")
-    return "\n".join(lines)
-
-
-def format_spots(spots: Spots, money: Money) -> str:
-    return "\n".join(
-        f"- {spot.name} (`{spot.key}`) "
-        + ("✅" if spot.unlocked else f"🔒 {money(spot.unlock_cost)}")
-        for spot in spots.spots
+        footer = f"칸 늘리기 비용 {money(aquarium.next_expand_cost)}"
+    return Card(
+        f"🐠 {owner}님의 수족관 · {len(aquarium.fish)}/{aquarium.slots}칸",
+        "\n".join(lines) or "수족관이 비어 있습니다.",
+        ACCENT_WATER,
+        footer,
     )
 
 
-def format_dex(dex: Dex) -> str:
-    lines = [f"📖 도감 {dex.discovered}/{dex.total}"]
-    for entry in dex.entries:
+def spots_card(spots: Spots, money: Money) -> Card:
+    lines = [
+        f"✅ **{spot.name}** `{spot.key}`"
+        if spot.unlocked
+        else f"🔒 {spot.name} `{spot.key}` · {money(spot.unlock_cost)}"
+        for spot in spots.spots
+    ]
+    return Card("🗺️ 낚시터", "\n".join(lines), ACCENT_WATER, "`/낚시 해금`으로 잠긴 곳을 엽니다")
+
+
+def dex_card(dex: Dex, owner: str) -> Card:
+    lines: list[str] = []
+    for entry in dex.entries[:LIST_LIMIT]:
+        grade = GRADE_LABELS[entry.species.grade]
         if entry.caught_count == 0:
-            lines.append(f"- ??? [{GRADE_LABELS[entry.species.grade]}]")
+            lines.append(f"❔ ??? [{grade}]")
             continue
         best = format_length(entry.max_length or 0)
-        first = f", 최초 발견 <@{entry.first_discoverer}>" if entry.first_discoverer else ""
+        first = f" · 최초 발견 <@{entry.first_discoverer}>" if entry.first_discoverer else ""
         lines.append(
-            f"- {species_label(entry.species)} {entry.caught_count:,}마리, 최고 {best} "
-            f"(서버 {entry.server_count:,}마리{first})"
+            f"{stack_emoji(entry.species)} **{species_label(entry.species)}** "
+            f"{entry.caught_count:,}마리 · 최고 {best}\n"
+            f"-# 서버 {entry.server_count:,}마리{first}"
         )
-    return "\n".join(lines)
-
-
-def format_ranking(ranking: Ranking) -> str:
-    lines = [f"🏆 {species_label(ranking.species)} 랭킹"]
-    if not ranking.entries:
-        lines.append("아직 잡은 사람이 없습니다.")
-    lines.extend(
-        f"{rank}. <@{entry.user_id}> {format_length(entry.max_length)}"
-        for rank, entry in enumerate(ranking.entries, start=1)
+    if hidden := len(dex.entries) - len(lines):
+        lines.append(f"-# 외 {hidden:,}종")
+    return Card(
+        f"📖 {owner}님의 도감 · {dex.discovered}/{dex.total}",
+        "\n".join(lines),
+        ACCENT_INFO,
     )
-    return "\n".join(lines)
 
 
-def format_duel(duel: Duel, money: Money) -> str:
-    stake = f"판돈 {money(duel.stake)}" if duel.stake > 0 else "판돈 없음"
+def ranking_card(ranking: Ranking) -> Card:
     lines = [
-        f"⚔️ <@{duel.challenger_id}> vs <@{duel.opponent_id}> "
-        f"({stake}, 각자 {duel.casts}번) — {DUEL_STATUS_LABELS[duel.status]}",
-        f"<@{duel.challenger_id}> {money(duel.challenger_score)} "
-        f"({duel.challenger_casts}/{duel.casts}번)",
-        f"<@{duel.opponent_id}> {money(duel.opponent_score)} "
-        f"({duel.opponent_casts}/{duel.casts}번)",
+        f"{_rank_mark(rank)} <@{entry.user_id}> **{format_length(entry.max_length)}**"
+        for rank, entry in enumerate(ranking.entries, start=1)
     ]
-    if duel.status == "settled":
-        lines.append(f"승자: <@{duel.winner_id}>" if duel.winner_id else "무승부입니다.")
-    return "\n".join(lines)
+    return Card(
+        f"🏆 {species_label(ranking.species)} 랭킹",
+        "\n".join(lines) or "아직 잡은 사람이 없습니다.",
+        ACCENT_GOLD,
+    )
+
+
+def duel_card(duel: Duel, money: Money, note: str | None = None) -> Card:
+    stake = f"판돈 {money(duel.stake)}" if duel.stake > 0 else "판돈 없음"
+    rows = [
+        f"{_duel_mark(duel, duel.challenger_id)} <@{duel.challenger_id}> "
+        f"**{money(duel.challenger_score)}** · {duel.challenger_casts}/{duel.casts}번",
+        f"{_duel_mark(duel, duel.opponent_id)} <@{duel.opponent_id}> "
+        f"**{money(duel.opponent_score)}** · {duel.opponent_casts}/{duel.casts}번",
+    ]
+    if duel.status == "settled" and duel.winner_id is None:
+        rows.append("무승부입니다.")
+    if note:
+        rows.append(note)
+    return Card(
+        f"⚔️ 낚시 대결 · {DUEL_STATUS_LABELS[duel.status]}",
+        "\n".join(rows),
+        DUEL_ACCENTS[duel.status],
+        f"{stake} · 각자 {duel.casts}번",
+    )
+
+
+def stack_emoji(species: Species) -> str:
+    return "🥾" if species.is_junk else GRADE_EMOJIS[species.grade]
 
 
 def format_bps(bps: int) -> str:
@@ -273,3 +338,13 @@ def _hundredths(value: int, unit: str) -> str:
     if rest == 0:
         return f"{whole:,}{unit}"
     return f"{whole:,}.{rest:02d}".rstrip("0") + unit
+
+
+def _duel_mark(duel: Duel, user_id: str) -> str:
+    if duel.status != "settled" or duel.winner_id is None:
+        return "▫️"
+    return "👑" if duel.winner_id == user_id else "▫️"
+
+
+def _rank_mark(rank: int) -> str:
+    return RANK_MEDALS.get(rank, f"`{rank}.`")

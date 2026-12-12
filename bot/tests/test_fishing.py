@@ -7,19 +7,27 @@ from azit_bot.api import ApiError, AzitClient
 from azit_bot.fishing_api import (
     Bottle,
     CaughtFish,
+    Dex,
+    DexEntry,
+    Duel,
     Enhancement,
     FishingApi,
+    Ranking,
+    RankingEntry,
     Reel,
     Sale,
     Species,
 )
 from azit_bot.fishing_text import (
     GRADE_ACCENTS,
+    dex_card,
+    duel_card,
     format_bps,
     format_enhancement,
     format_length,
     format_sale,
     parse_stack_value,
+    ranking_card,
     reel_card,
     species_label,
 )
@@ -239,3 +247,78 @@ def test_format_enhancement(from_level: int, to_level: int, success: bool, expec
         from_level=from_level, to_level=to_level, success=success, cost=100, balance=0
     )
     assert expected in format_enhancement(result, money)
+
+
+def test_ranking_card_gives_medals_to_top_three() -> None:
+    entries = [
+        RankingEntry(user_id=str(i), max_length=1000 - i, caught_at="2026-12-12T00:00:00Z")
+        for i in range(4)
+    ]
+
+    card = ranking_card(Ranking(species=species(), entries=entries))
+
+    assert card.body is not None
+    lines = card.body.splitlines()
+    assert [line.split()[0] for line in lines] == ["🥇", "🥈", "🥉", "`4.`"]
+    assert "**1m**" in lines[0]
+
+
+def test_ranking_card_when_empty() -> None:
+    card = ranking_card(Ranking(species=species(), entries=[]))
+    assert card.body == "아직 잡은 사람이 없습니다."
+
+
+def test_duel_card_crowns_the_winner() -> None:
+    duel = Duel(
+        id="d1",
+        challenger_id="1",
+        opponent_id="2",
+        stake=100,
+        casts=3,
+        status="settled",
+        challenger_score=50,
+        opponent_score=80,
+        challenger_casts=3,
+        opponent_casts=3,
+        winner_id="2",
+        accept_by="2026-12-12T00:00:00Z",
+        ends_at=None,
+    )
+
+    card = duel_card(duel, money)
+
+    assert card.body is not None
+    assert "👑 <@2>" in card.body and "▫️ <@1>" in card.body
+    assert card.footer == "판돈 100톨 · 각자 3번"
+
+
+def test_dex_card_hides_undiscovered_species() -> None:
+    dex = Dex(
+        discovered=1,
+        total=2,
+        entries=[
+            DexEntry(
+                species=species(),
+                caught_count=4,
+                max_length=1234,
+                first_caught_at=None,
+                server_count=9,
+                first_discoverer="42",
+            ),
+            DexEntry(
+                species=species(id=8, name="비밀", grade="mythic"),
+                caught_count=0,
+                max_length=None,
+                first_caught_at=None,
+                server_count=0,
+                first_discoverer=None,
+            ),
+        ],
+    )
+
+    card = dex_card(dex, "시우")
+
+    assert card.title == "📖 시우님의 도감 · 1/2"
+    assert card.body is not None
+    assert "최고 1.23m" in card.body and "최초 발견 <@42>" in card.body
+    assert "❔ ??? [신화]" in card.body and "비밀" not in card.body

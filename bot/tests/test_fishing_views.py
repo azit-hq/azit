@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 
 import discord
 
-from azit_bot.fishing import CastView, ResultView
-from azit_bot.fishing_api import Cast, CaughtFish, Reel, Species
+from azit_bot.fishing import CastView, ResultView, StorageView
+from azit_bot.fishing_api import Cast, CaughtFish, Reel, Sale, Species, Stack, Storage
 from azit_bot.ui import ACCENT_SUCCESS, ACCENT_WATER
 
 ANGLER = SimpleNamespace(id=1, display_name="시우")
@@ -112,3 +112,64 @@ async def test_result_view_hides_buttons_on_timeout() -> None:
 
     assert buttons(view) == []
     view.message.edit.assert_awaited_once()  # type: ignore[attr-defined]
+
+
+def storage(stacks: int = 2) -> Storage:
+    rows = [
+        Stack(species=caught_reel().fish.species, length=100 + i, quantity=3, value=10)  # type: ignore[union-attr]
+        for i in range(stacks)
+    ]
+    return Storage(
+        level=1,
+        name="나무 상자",
+        capacity=50,
+        held=3 * stacks,
+        next_upgrade_cost=1000,
+        rod_level=1,
+        next_enhance=None,
+        stacks=rows,
+    )
+
+
+def storage_cog(sell: AsyncMock) -> SimpleNamespace:
+    fishing = SimpleNamespace(sell=sell, storage=AsyncMock(return_value=storage(0)))
+    return SimpleNamespace(
+        money=lambda amount: f"{amount:,}톨",
+        fishing=fishing,
+        currency=SimpleNamespace(refresh=AsyncMock()),
+    )
+
+
+async def test_storage_view_lists_stacks_in_a_select() -> None:
+    view = StorageView(storage_cog(AsyncMock()), ANGLER, storage())  # type: ignore[arg-type]
+
+    [select] = [i for i in view.walk_children() if isinstance(i, discord.ui.Select)]
+    assert select.max_values == 2
+    assert [b.label for b in buttons(view)] == [
+        "전부 팔기",
+        "보관함 업그레이드 1,000톨",
+        "낚싯대 강화",
+    ]
+    assert buttons(view)[2].disabled
+
+
+async def test_storage_view_asks_before_selling_everything() -> None:
+    view = StorageView(storage_cog(AsyncMock()), ANGLER, storage())  # type: ignore[arg-type]
+    interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()))
+
+    await view.ask_sell_all(interaction)  # type: ignore[arg-type]
+
+    assert [b.label for b in buttons(view)] == ["정말 전부 팔기", "취소"]
+
+
+async def test_storage_view_sells_each_selected_stack_whole() -> None:
+    sale = Sale(sold=3, raw=30, payout=30, balance=60, sold_today=30)
+    sell = AsyncMock(return_value=sale)
+    view = StorageView(storage_cog(sell), ANGLER, storage())  # type: ignore[arg-type]
+    interaction = SimpleNamespace(id=99)
+
+    note = await view.sell_stacks(interaction, ["7:100", "7:101"])  # type: ignore[arg-type]
+
+    assert [call.args[1] for call in sell.await_args_list] == ["99-0", "99-1"]
+    assert sell.await_args_list[0].args[2]["quantity"] == 3
+    assert note == "💰 물고기 6마리를 60톨에 팔았습니다. (잔액: 60톨)"
