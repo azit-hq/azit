@@ -447,7 +447,7 @@ pub async fn storage(
     .unwrap_or(0);
     let level = u32::try_from(level).unwrap_or(0);
     let (capacity, name) = settings.storage(level);
-    let stacks = fish_stacks(&mut conn, user, false).await?;
+    let stacks = fish_stacks(&mut conn, user, false, settings.catch.price_scale_bps).await?;
     let held = stacks.iter().map(|s| s.quantity).sum();
     let rod_level = rod_level(&mut conn, user).await?;
     Ok(Storage {
@@ -615,10 +615,12 @@ pub(crate) async fn fish_held(conn: &mut PgConnection, user: UserId) -> Result<i
 ///
 /// # Arguments
 /// - `lock`: 팔거나 옮기기 전에 보유 행을 잠글지
+/// - `price_scale_bps`: 가치에 곱하는 배율
 pub(crate) async fn fish_stacks(
     conn: &mut PgConnection,
     user: UserId,
     lock: bool,
+    price_scale_bps: u32,
 ) -> Result<Vec<FishStack>, sqlx::Error> {
     if lock {
         sqlx::query!(
@@ -666,7 +668,7 @@ pub(crate) async fn fish_stacks(
             }
             .into_info()?;
             let length = i32::try_from(row.variant).ok()?;
-            let value = fishing::fish_value(&info.species, length).unwrap_or(0);
+            let value = fishing::fish_value(&info.species, length, price_scale_bps).unwrap_or(0);
             Some(FishStack {
                 species: info,
                 length,
