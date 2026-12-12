@@ -4,6 +4,7 @@ import httpx
 
 from azit_bot.api import AzitClient, CheckinResult
 from azit_bot.currency import Currency
+from azit_bot.ui import ACCENT_GOLD
 from azit_bot.wallet import DISCORD_MAX_INT, Wallet
 
 
@@ -25,14 +26,17 @@ def test_integer_options_fit_discord_limits() -> None:
 
 
 def test_checkin_message_without_bonus() -> None:
-    message = make_wallet().format_checkin(checkin_result(80, bonus=False))
-    assert message == "출석했습니다! 80톨을 받았습니다. 잔액: 1,500톨"
+    card = make_wallet().format_checkin(checkin_result(80, bonus=False))
+    assert card.title == "✅ 출석 완료"
+    assert card.body == "**80톨**을 받았습니다."
+    assert card.footer == "잔액 1,500톨"
 
 
 def test_checkin_message_celebrates_bonus() -> None:
-    message = make_wallet().format_checkin(checkin_result(1_000, bonus=True))
-    assert message.startswith("🎉 보너스 당첨!")
-    assert "1,000톨" in message
+    card = make_wallet().format_checkin(checkin_result(1_000, bonus=True))
+    assert card.title.startswith("🎉 보너스 당첨!")
+    assert card.accent == ACCENT_GOLD
+    assert card.body is not None and "1,000톨" in card.body
 
 
 async def test_checkin_parses_bonus_flag() -> None:

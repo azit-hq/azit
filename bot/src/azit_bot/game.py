@@ -6,6 +6,7 @@ from discord.ext import commands
 
 from azit_bot.api import ApiError, AzitClient, Bet, CoinflipResult
 from azit_bot.currency import Currency
+from azit_bot.ui import ACCENT_DANGER, ACCENT_SUCCESS, Card, send_card, send_error
 
 ALL_IN_WORDS = frozenset({"올인", "모두", "전부", "all", "ㅇㅇ", "ㅁㄷ"})
 INVALID_BET_MESSAGE = "금액은 `1000`, `30%`, `올인` 중 하나로 입력해 주세요."
@@ -38,7 +39,7 @@ class Game(commands.Cog):
     ) -> None:
         parsed = parse_bet(bet)
         if parsed is None:
-            await interaction.response.send_message(INVALID_BET_MESSAGE, ephemeral=True)
+            await send_error(interaction, INVALID_BET_MESSAGE)
             return
         try:
             result = await self.api.coinflip(
@@ -49,21 +50,21 @@ class Game(commands.Cog):
             )
             await self.currency.refresh(interaction.user.id)
         except ApiError as err:
-            await interaction.response.send_message(err.message, ephemeral=True)
+            await send_error(interaction, err.message)
             return
-        await interaction.response.send_message(self.format_result(result))
+        await send_card(interaction, self.format_result(result))
 
-    def format_result(self, result: CoinflipResult) -> str:
+    def format_result(self, result: CoinflipResult) -> Card:
         """동전 뒤집기 결과를 표시합니다."""
         face = SIDE_LABELS[result.outcome]
-        balance = f"(잔액: {self.format_amount(result.balance)})"
+        balance = f"잔액 {self.format_amount(result.balance)}"
         if result.won:
-            return (
-                f"🪙 {face}면! 축하합니다, {self.format_amount(result.net)}을 받았습니다. {balance}"
-            )
+            body = f"축하합니다, **{self.format_amount(result.net)}**을 받았습니다."
+            return Card(f"🪙 {face}면!", body, ACCENT_SUCCESS, balance)
         lost = self.format_amount(-result.net)
         share = "전부" if result.net == -result.bet else f"1/{result.loss_divisor}"
-        return f"🪙 {face}면... 배팅한 돈의 {share}({lost})를 잃었습니다. {balance}"
+        body = f"배팅한 돈의 {share}(**{lost}**)를 잃었습니다."
+        return Card(f"🪙 {face}면...", body, ACCENT_DANGER, balance)
 
     def format_amount(self, amount: int) -> str:
         return self.currency.format(amount)

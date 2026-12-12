@@ -4,6 +4,7 @@ from discord.ext import commands
 
 from azit_bot.api import ApiError, AzitClient, CheckinResult, LedgerItem
 from azit_bot.currency import Currency
+from azit_bot.ui import ACCENT_GOLD, ACCENT_SUCCESS, Card, send_card, send_error
 
 # Discord 정수 옵션의 최댓값(2^53 - 1)입니다. 넘으면 명령어 등록이 400으로 실패합니다.
 DISCORD_MAX_INT = 2**53 - 1
@@ -33,8 +34,13 @@ class Wallet(commands.Cog):
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        await interaction.response.send_message(
-            f"잔액: {self.format_amount(wallet.balance)}", ephemeral=True
+        await send_card(
+            interaction,
+            Card(
+                f"💰 {interaction.user.display_name}님의 지갑",
+                f"## {self.format_amount(wallet.balance)}",
+                ACCENT_GOLD,
+            ),
         )
 
     @app_commands.command(name=_("checkin"), description=_("Check in for today's reward"))
@@ -45,7 +51,7 @@ class Wallet(commands.Cog):
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        await interaction.response.send_message(self.format_checkin(result))
+        await send_card(interaction, self.format_checkin(result))
 
     @app_commands.command(name=_("transfer"), description=_("Send money to another member"))
     @app_commands.describe(user=_("Member to receive the money"), amount=_("Amount to send"))
@@ -64,9 +70,15 @@ class Wallet(commands.Cog):
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        await interaction.response.send_message(
-            f"{user.mention}에게 {self.format_amount(result.amount)}을 보냈습니다. "
-            f"잔액: {self.format_amount(result.balance)}",
+        await send_card(
+            interaction,
+            Card(
+                "💸 송금",
+                f"{interaction.user.mention} → {user.mention} "
+                f"**{self.format_amount(result.amount)}**",
+                ACCENT_SUCCESS,
+                f"보낸 사람 잔액 {self.format_amount(result.balance)}",
+            ),
             allowed_mentions=discord.AllowedMentions(users=[user]),
         )
 
@@ -84,19 +96,26 @@ class Wallet(commands.Cog):
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        if not page.entries:
-            await interaction.response.send_message("거래 내역이 없습니다.", ephemeral=True)
-            return
-        lines = [self.format_entry(entry) for entry in page.entries[:MAX_LEDGER_COUNT]]
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+        entries = page.entries[:MAX_LEDGER_COUNT]
+        body = "\n".join(self.format_entry(entry) for entry in entries) or "거래 내역이 없습니다."
+        await send_card(
+            interaction,
+            Card(
+                f"📒 {interaction.user.display_name}님의 거래 내역",
+                body,
+                footer=f"최근 {len(entries)}건",
+            ),
+        )
 
-    def format_checkin(self, result: CheckinResult) -> str:
+    def format_checkin(self, result: CheckinResult) -> Card:
         """출석 결과를 표시합니다."""
         reward = self.format_amount(result.reward)
-        balance = f"잔액: {self.format_amount(result.balance)}"
+        balance = f"잔액 {self.format_amount(result.balance)}"
         if result.bonus:
-            return f"🎉 보너스 당첨! 출석 보상으로 {reward}을 받았습니다. {balance}"
-        return f"출석했습니다! {reward}을 받았습니다. {balance}"
+            return Card(
+                "🎉 보너스 당첨!", f"출석 보상으로 **{reward}**을 받았습니다.", ACCENT_GOLD, balance
+            )
+        return Card("✅ 출석 완료", f"**{reward}**을 받았습니다.", ACCENT_SUCCESS, balance)
 
     def format_amount(self, amount: int) -> str:
         return self.currency.format(amount)
@@ -128,4 +147,4 @@ REASON_LABELS = {
 
 
 async def _reply_error(interaction: discord.Interaction, err: ApiError) -> None:
-    await interaction.response.send_message(err.message, ephemeral=True)
+    await send_error(interaction, err.message)

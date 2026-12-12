@@ -1,0 +1,74 @@
+from dataclasses import dataclass
+
+import discord
+
+ACCENT_INFO = discord.Colour(0x5865F2)
+ACCENT_SUCCESS = discord.Colour(0x57F287)
+ACCENT_DANGER = discord.Colour(0xED4245)
+ACCENT_GOLD = discord.Colour(0xF1C40F)
+ACCENT_WATER = discord.Colour(0x3498DB)
+ACCENT_MUTED = discord.Colour(0x99AAB5)
+NOT_YOURS_MESSAGE = "다른 사람의 화면입니다."
+
+
+@dataclass(frozen=True)
+class Card:
+    """왼쪽 색 띠가 있는 응답 카드 한 장"""
+
+    title: str
+    body: str | None = None
+    accent: discord.Colour = ACCENT_INFO
+    footer: str | None = None
+
+
+class OwnedLayoutView(discord.ui.LayoutView):
+    """명령어를 쓴 사람만 버튼·메뉴를 누를 수 있는 화면"""
+
+    def __init__(self, owner_id: int, *, timeout: float | None = 180.0) -> None:
+        super().__init__(timeout=timeout)
+        self.owner_id = owner_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(NOT_YOURS_MESSAGE, ephemeral=True)
+            return False
+        return True
+
+
+def container(card: Card, *extra: discord.ui.Item) -> discord.ui.Container:
+    """카드를 Components V2 컨테이너로 만듭니다. `extra`는 꼬리말 앞에 붙습니다."""
+    box: discord.ui.Container = discord.ui.Container(accent_colour=card.accent)
+    box.add_item(discord.ui.TextDisplay(f"### {card.title}"))
+    if card.body:
+        box.add_item(discord.ui.TextDisplay(card.body))
+    for item in extra:
+        box.add_item(item)
+    if card.footer:
+        box.add_item(discord.ui.Separator())
+        box.add_item(discord.ui.TextDisplay(f"-# {card.footer}"))
+    return box
+
+
+def card_view(card: Card) -> discord.ui.LayoutView:
+    """버튼 없는 카드 한 장짜리 화면을 만듭니다."""
+    view = discord.ui.LayoutView(timeout=None)
+    view.add_item(container(card))
+    return view
+
+
+async def send_card(
+    interaction: discord.Interaction,
+    card: Card,
+    *,
+    allowed_mentions: discord.AllowedMentions | None = None,
+) -> None:
+    """카드를 채널에 공개로 보냅니다."""
+    await interaction.response.send_message(
+        view=card_view(card),
+        allowed_mentions=allowed_mentions or discord.AllowedMentions.none(),
+    )
+
+
+async def send_error(interaction: discord.Interaction, message: str) -> None:
+    """오류는 본인에게만 보입니다."""
+    await interaction.response.send_message(message, ephemeral=True)
