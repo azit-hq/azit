@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import discord
@@ -9,6 +10,7 @@ ACCENT_GOLD = discord.Colour(0xF1C40F)
 ACCENT_WATER = discord.Colour(0x3498DB)
 ACCENT_MUTED = discord.Colour(0x99AAB5)
 NOT_YOURS_MESSAGE = "다른 사람의 화면입니다."
+BUSY_MESSAGE = "앞의 조작을 처리하는 중입니다. 잠시 뒤 다시 눌러 주세요."
 
 
 @dataclass(frozen=True)
@@ -29,12 +31,24 @@ class OwnedLayoutView(discord.ui.LayoutView):
     def __init__(self, owner_id: int, *, timeout: float | None = 180.0) -> None:
         super().__init__(timeout=timeout)
         self.owner_id = owner_id
+        self.busy = False
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message(NOT_YOURS_MESSAGE, ephemeral=True)
             return False
+        if self.busy:
+            await interaction.response.send_message(BUSY_MESSAGE, ephemeral=True)
+            return False
         return True
+
+    async def exclusive(self, action: Callable[[], Awaitable[None]]) -> None:
+        """돈이 움직이는 조작이 끝나기 전에는 다른 버튼을 막아 연타로 두 번 처리되지 않게 합니다."""
+        self.busy = True
+        try:
+            await action()
+        finally:
+            self.busy = False
 
 
 def container(card: Card, *extra: discord.ui.Item) -> discord.ui.Container:

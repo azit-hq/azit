@@ -28,7 +28,7 @@ from azit_bot.fishing_views import (
     SpotsView,
     StorageView,
 )
-from azit_bot.ui import ACCENT_SUCCESS, ACCENT_WATER
+from azit_bot.ui import ACCENT_SUCCESS, ACCENT_WATER, BUSY_MESSAGE
 
 ANGLER = SimpleNamespace(id=1, display_name="시우")
 
@@ -154,7 +154,7 @@ def storage(stacks: int = 2) -> Storage:
 
 
 def storage_cog(sell: AsyncMock) -> SimpleNamespace:
-    fishing = SimpleNamespace(sell=sell, storage=AsyncMock(return_value=storage(0)))
+    fishing = SimpleNamespace(sell=sell, storage=AsyncMock(return_value=storage()))
     return SimpleNamespace(
         money=lambda amount: f"{amount:,}톨",
         fishing=fishing,
@@ -284,3 +284,38 @@ async def test_letter_modal_passes_text_to_cog() -> None:
 
     cog.throw_letter.assert_awaited_once()
     assert cog.throw_letter.await_args.args[1] == "안녕"
+
+
+async def test_cast_view_skips_bite_after_reeling() -> None:
+    view = CastView(cog(), ANGLER, cast(), None)  # type: ignore[arg-type]
+    view.message = SimpleNamespace(edit=AsyncMock())  # type: ignore[assignment]
+    view.stop()
+
+    assert not await view.show_bite()
+    view.message.edit.assert_not_called()  # type: ignore[attr-defined]
+
+
+async def test_result_view_rejects_clicks_while_busy() -> None:
+    view = ResultView(cog(), ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+    owner = SimpleNamespace(
+        user=SimpleNamespace(id=ANGLER.id), response=SimpleNamespace(send_message=AsyncMock())
+    )
+    view.busy = True
+
+    assert not await view.interaction_check(owner)  # type: ignore[arg-type]
+    owner.response.send_message.assert_awaited_once_with(BUSY_MESSAGE, ephemeral=True)
+
+
+async def test_result_view_restores_recast_when_cast_fails() -> None:
+    failing = cog()
+    failing.run_cast = AsyncMock(return_value=False)
+    view = ResultView(failing, ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+    interaction = SimpleNamespace(
+        response=SimpleNamespace(edit_message=AsyncMock()), edit_original_response=AsyncMock()
+    )
+
+    await view.recast(interaction)  # type: ignore[arg-type]
+
+    assert not buttons(view)[0].disabled
+    assert not view.busy
+    interaction.edit_original_response.assert_awaited_once()
