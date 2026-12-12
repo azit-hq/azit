@@ -12,6 +12,14 @@ pub struct SaleTier {
     pub bps: u32,
 }
 
+/// 한 번의 판매에서 체감 구간 하나에 걸친 몫
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SalePart {
+    /// 이 구간에 들어간 가치 (체감 전)
+    pub raw: i64,
+    pub bps: u32,
+}
+
 /// 판매 결과
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sale {
@@ -142,6 +150,40 @@ pub fn sale_preview(raw_value: i64, sold_today: i64, tiers: &[SaleTier]) -> Opti
         return None;
     }
     Some(diminished_payout(raw_value, sold_today.max(0), tiers))
+}
+
+/// 판매 가치가 체감 구간에 어떻게 나뉘는지 구합니다. 실제 지급액은 [`sell`]이 정합니다.
+///
+/// 구간 설정이 잘못됐거나 가치가 음수면 비어 있습니다.
+pub fn sale_parts(raw_value: i64, sold_today: i64, tiers: &[SaleTier]) -> Vec<SalePart> {
+    if !tiers_are_valid(tiers) || raw_value < 0 {
+        return Vec::new();
+    }
+    let start = sold_today.max(0);
+    let end = start.saturating_add(raw_value);
+    let mut lower = 0_i64;
+    let mut parts = Vec::new();
+    for tier in tiers {
+        let upper = tier.up_to.unwrap_or(i64::MAX);
+        let overlap = end.min(upper) - start.max(lower);
+        if overlap > 0 {
+            parts.push(SalePart {
+                raw: overlap,
+                bps: tier.bps,
+            });
+        }
+        lower = upper;
+    }
+    parts
+}
+
+/// 오늘 판 가치가 지금 어느 체감 구간에 있는지 구합니다. 다음에 파는 물고기가 받는 비율입니다.
+pub fn current_tier(sold_today: i64, tiers: &[SaleTier]) -> Option<SaleTier> {
+    let sold = sold_today.max(0);
+    tiers
+        .iter()
+        .find(|tier| tier.up_to.is_none_or(|limit| sold < limit))
+        .copied()
 }
 
 /// 체감 구간이 올바른지 확인합니다. 끝 구간만 상한이 없고, 상한은 오름차순이어야 합니다.
@@ -324,6 +366,27 @@ mod tests {
         }
         assert_eq!(sale_preview(-1, 0, &tiers), None);
         assert_eq!(sale_preview(100, 0, &[]), None);
+    }
+
+    #[test]
+    fn sale_parts_split_across_tiers() {
+        let tiers = sale_tiers();
+        let part = |raw, bps| SalePart { raw, bps };
+        assert_eq!(
+            sale_parts(600, 300, &tiers),
+            vec![part(100, 10_000), part(400, 5_000), part(100, 2_000)]
+        );
+        assert_eq!(sale_parts(50, 2_000, &tiers), vec![part(50, 2_000)]);
+        assert!(sale_parts(0, 0, &tiers).is_empty());
+        assert!(sale_parts(10, 0, &[]).is_empty());
+    }
+
+    #[test]
+    fn current_tier_follows_sold_today() {
+        let tiers = sale_tiers();
+        assert_eq!(current_tier(0, &tiers).map(|t| t.bps), Some(10_000));
+        assert_eq!(current_tier(400, &tiers).map(|t| t.bps), Some(5_000));
+        assert_eq!(current_tier(10_000, &tiers).map(|t| t.bps), Some(2_000));
     }
 
     #[test]

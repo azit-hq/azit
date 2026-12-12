@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import discord
 
 from azit_bot.api import ApiError
-from azit_bot.fishing_api import SellTarget, Storage
+from azit_bot.fishing_api import Sale, SellPreview, SellTarget, Storage
 from azit_bot.fishing_text import (
     format_enhancement,
     format_length,
@@ -13,6 +13,7 @@ from azit_bot.fishing_text import (
     stack_emoji,
 )
 from azit_bot.fishing_views import PanelView
+from azit_bot.sale_text import is_discounted, merge_sales, sale_confirm_text
 from azit_bot.storage_text import (
     FILTERS,
     SORTS,
@@ -24,7 +25,7 @@ from azit_bot.storage_text import (
     page_of,
     storage_card,
 )
-from azit_bot.ui import Card
+from azit_bot.ui import Card, send_error
 
 if TYPE_CHECKING:
     from azit_bot.fishing import Fishing
@@ -46,6 +47,8 @@ class StorageView(PanelView):
         # 상세 화면에서 보고 있는 어종
         self.species_id: int | None = None
         self.confirm_all = False
+        # 어종 팔기가 깎일 때 한 번 더 묻는 동안: (제일 큰 것 남기기, 미리보기)
+        self.pending: tuple[bool, SellPreview] | None = None
         self.render()
 
     def groups(self) -> list[FishGroup]:
@@ -72,11 +75,16 @@ class StorageView(PanelView):
 
     async def reload(self) -> None:
         self.confirm_all = False
+        self.pending = None
         self.storage = await self.cog.fishing.storage(self.owner_id)
         self.page = min(self.page, page_count(self.groups()) - 1)
 
     def controls(self) -> list[discord.ui.Item]:
         group = self.selected()
+        if group is not None and self.pending is not None:
+            keep_longest, preview = self.pending
+            note = discord.ui.TextDisplay(sale_confirm_text(preview, self.cog.money))
+            return [note, self.group_confirm_row(keep_longest, preview)]
         if group is not None:
             return [self.group_row(group)]
         groups = self.groups()
@@ -193,7 +201,10 @@ class StorageView(PanelView):
         return discord.ui.ActionRow(sell_all, upgrade, enhance)
 
     def confirm_row(self) -> discord.ui.ActionRow:
-        confirm = discord.ui.Button(label="정말 전부 팔기", style=discord.ButtonStyle.danger)
+        confirm = discord.ui.Button(
+            label=f"정말 전부 팔기 {self.cog.money(self.storage.sell_all_value)}",
+            style=discord.ButtonStyle.danger,
+        )
         confirm.callback = self.sell_all
         cancel = discord.ui.Button(label="취소", style=discord.ButtonStyle.secondary)
         cancel.callback = self.cancel
@@ -219,7 +230,19 @@ class StorageView(PanelView):
         row.add_item(back)
         return row
 
+    def group_confirm_row(self, keep_longest: bool, preview: SellPreview) -> discord.ui.ActionRow:
+        confirm = discord.ui.Button(
+            label=f"그래도 팔기 {self.cog.money(preview.payout)}",
+            emoji="💰",
+            style=discord.ButtonStyle.danger,
+        )
+        confirm.callback = self.sell_group_confirmed(keep_longest)
+        cancel = discord.ui.Button(label="취소", style=discord.ButtonStyle.secondary)
+        cancel.callback = self.cancel_group_sale
+        return discord.ui.ActionRow(confirm, cancel)
+
     async def back(self, interaction: discord.Interaction) -> None:
+        self.pending = None
         self.species_id = None
         await self.redraw(interaction)
 
@@ -240,11 +263,41 @@ class StorageView(PanelView):
 
     def sell_group(self, *, keep_longest: bool) -> Callback:
         async def callback(interaction: discord.Interaction) -> None:
+            await self.exclusive(lambda: self.check_group_sale(interaction, keep_longest))
+
+        return callback
+
+    async def check_group_sale(self, interaction: discord.Interaction, keep_longest: bool) -> None:
+        """판매가가 깎이면 바로 팔지 않고 받는 금액과 까닭을 보여 주며 한 번 더 묻습니다."""
+        group = self.selected()
+        targets = [] if group is None else sell_targets(group, keep_longest=keep_longest)
+        preview: SellPreview | None = None
+        if targets:
+            try:
+                preview = await self.cog.fishing.preview_sell(self.owner_id, targets)
+            except ApiError as err:
+                await send_error(interaction, err.message)
+                return
+        if preview is not None and is_discounted(preview.parts):
+            self.pending = (keep_longest, preview)
+            await self.redraw(interaction)
+            return
+        await self.run_action(
+            interaction, lambda: self.sell_species(interaction, keep_longest=keep_longest)
+        )
+
+    def sell_group_confirmed(self, keep_longest: bool) -> Callback:
+        async def callback(interaction: discord.Interaction) -> None:
+            self.pending = None
             await self.act(
                 interaction, lambda: self.sell_species(interaction, keep_longest=keep_longest)
             )
 
         return callback
+
+    async def cancel_group_sale(self, interaction: discord.Interaction) -> None:
+        self.pending = None
+        await self.redraw(interaction)
 
     async def sell_species(self, interaction: discord.Interaction, *, keep_longest: bool) -> str:
         """고른 어종을 길이별 묶음마다 팝니다. 중간에 실패하면 거기까지 판 결과를 알립니다."""
@@ -254,24 +307,19 @@ class StorageView(PanelView):
         targets = [] if group is None else sell_targets(group, keep_longest=keep_longest)
         if group is None or not targets:
             raise ApiError("FISH_NOT_FOUND", "팔 물고기가 없습니다.")
-        sold = payout = 0
-        balance: int | None = None
+        sales: list[Sale] = []
         for index, target in enumerate(targets):
             try:
-                sale = await self.cog.fishing.sell(
-                    self.owner_id, f"{interaction.id}-{index}", target
+                sales.append(
+                    await self.cog.fishing.sell(self.owner_id, f"{interaction.id}-{index}", target)
                 )
             except ApiError:
-                if sold == 0:
+                if not sales:
                     raise
                 break
-            sold, payout, balance = sold + sale.sold, payout + sale.payout, sale.balance
         if not keep_longest:
             self.species_id = None
-        money = self.cog.money
-        tail = "" if balance is None else f" (잔액: {money(balance)})"
-        name = species_label(group.species)
-        return f"💰 {name} {sold:,}마리를 {money(payout)}에 팔았습니다.{tail}"
+        return format_sale(merge_sales(sales), self.cog.money, species_label(group.species))
 
     async def display_longest(self, interaction: discord.Interaction) -> None:
         group = self.selected()

@@ -430,9 +430,49 @@ async fn sale_value_follows_daily_tiers(pool: PgPool) {
 
     // 가치 100짜리 5마리: 400까지 1배, 나머지 100은 0.5배
     let storage = send(&app, "GET", "/v1/fishing/storage", ALICE, None, Value::Null).await;
-    assert_eq!(storage.body["sold_today"], 0);
+    assert_eq!(storage.body["sale"]["sold_today"], 0);
+    assert_eq!(storage.body["sale"]["current_bps"], 10_000);
+    assert!(storage.body["sale"]["resets_at"].is_string());
     assert_eq!(storage.body["sell_all_value"], 450);
+    assert_eq!(
+        storage.body["sell_all_parts"],
+        json!([{ "raw": 400, "bps": 10_000 }, { "raw": 100, "bps": 5_000 }])
+    );
     assert_eq!(storage.body["stacks"][0]["sale_value"], 100);
+
+    let species_id = &reel.body["fish"]["species"]["id"];
+    let preview = send(
+        &app,
+        "POST",
+        "/v1/fishing/sell/preview",
+        ALICE,
+        None,
+        json!({ "items": [{ "species_id": species_id, "length": 100, "quantity": 5 }] }),
+    )
+    .await;
+    assert_eq!(preview.status, StatusCode::OK, "{}", preview.body);
+    assert_eq!(preview.body["raw"], 500);
+    assert_eq!(preview.body["payout"], 450);
+    assert_eq!(
+        preview.body["parts"],
+        json!([{ "raw": 400, "bps": 10_000 }, { "raw": 100, "bps": 5_000 }])
+    );
+    let too_many = send(
+        &app,
+        "POST",
+        "/v1/fishing/sell/preview",
+        ALICE,
+        None,
+        json!({ "items": [{ "species_id": species_id, "length": 100, "quantity": 6 }] }),
+    )
+    .await;
+    assert_eq!(
+        too_many.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        too_many.body
+    );
+    assert_eq!(too_many.body["error"]["code"], "FISH_NOT_FOUND");
 
     let sell = send(
         &app,
@@ -445,14 +485,21 @@ async fn sale_value_follows_daily_tiers(pool: PgPool) {
     )
     .await;
     assert_eq!(sell.status, StatusCode::OK, "{}", sell.body);
+    assert_eq!(sell.body["parts"], json!([{ "raw": 400, "bps": 10_000 }]));
+    assert_eq!(sell.body["sale"]["sold_today"], 400);
+    assert_eq!(sell.body["sale"]["current_bps"], 5_000);
 
     let storage = send(&app, "GET", "/v1/fishing/storage", ALICE, None, Value::Null).await;
-    assert_eq!(storage.body["sold_today"], 400);
+    assert_eq!(storage.body["sale"]["sold_today"], 400);
     assert_eq!(storage.body["sell_all_value"], 50);
     assert_eq!(storage.body["stacks"][0]["sale_value"], 50);
 
     let reel = catch_one(&app, ALICE, 6).await;
     assert_eq!(reel.body["fish"]["sale_value"], 50);
+    assert_eq!(
+        reel.body["fish"]["sale_parts"],
+        json!([{ "raw": 100, "bps": 5_000 }])
+    );
 }
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]

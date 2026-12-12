@@ -9,6 +9,7 @@ from azit_bot.fishing_text import (
     species_label,
     stack_emoji,
 )
+from azit_bot.sale_text import discount_reason, is_discounted, sale_gauge
 from azit_bot.ui import ACCENT_WATER, Card
 
 GROUP_PAGE_SIZE = 10
@@ -124,10 +125,13 @@ def storage_card(
             "보관함이 비어 있습니다." if not storage.stacks else "이 등급에는 물고기가 없습니다."
         )
         lines.append(empty)
-    summary = (
-        f"**지금 전부 팔면** {money(storage.sell_all_value)}"
-        f"\n-# 오늘 판 가치 {money(storage.sold_today)}"
-    )
+    summary = f"💰 **지금 전부 팔면 {money(storage.sell_all_value)}**"
+    if is_discounted(storage.sell_all_parts):
+        sale = storage.sale
+        reason = discount_reason(storage.sell_all_parts, sale.sold_today, sale.tiers, money)
+        raw = sum(part.raw for part in storage.sell_all_parts)
+        summary += f"\n-# 가치 {money(raw)} · {reason}"
+    summary += f"\n{sale_gauge(storage.sale, money)}"
     rod = "🎣 낚싯대: 아직 없음 (처음 낚시할 때 받습니다)"
     if storage.rod_level is not None:
         rod = f"🎣 낚싯대 **+{storage.rod_level}**"

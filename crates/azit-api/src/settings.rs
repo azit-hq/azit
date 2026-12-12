@@ -1,7 +1,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgConnection;
 
-use azit_core::checkin::checkin_day;
+use azit_core::checkin::{checkin_day, next_day_start};
 use azit_core::fishing_settings::FishingSettings;
 use azit_core::settings::{
     CheckinSettings, CoinflipSettings, CurrencySettings, IdempotencySettings, LedgerSettings,
@@ -54,6 +54,15 @@ pub(crate) async fn today(
     now: DateTime<Utc>,
 ) -> Result<NaiveDate, ApiError> {
     Ok(checkin_day(now, checkin(conn).await?.day_offset))
+}
+
+/// 출석과 같은 하루 경계로 오늘 날짜와 다음 날이 시작되는 시각을 구합니다.
+pub(crate) async fn day_bounds(
+    conn: &mut PgConnection,
+    now: DateTime<Utc>,
+) -> Result<(NaiveDate, DateTime<Utc>), ApiError> {
+    let offset = checkin(conn).await?.day_offset;
+    Ok((checkin_day(now, offset), next_day_start(now, offset)))
 }
 
 fn entries(rows: &[Setting]) -> impl Iterator<Item = (&str, &str)> {

@@ -1009,6 +1009,63 @@
         ]
       }
     },
+    "/v1/fishing/sell/preview": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "지금 팔면 얼마를 받는지 미리 봅니다. 돈은 움직이지 않습니다.",
+        "operationId": "preview_sell",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellPreviewResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/fishing/species/{species_id}/ranking": {
       "get": {
         "tags": [
@@ -2120,6 +2177,7 @@
           "todays_fish_bonus",
           "stolen",
           "sale_value",
+          "sale_parts",
           "announce"
         ],
         "properties": {
@@ -2141,6 +2199,13 @@
           },
           "personal_record": {
             "type": "boolean"
+          },
+          "sale_parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePartView"
+            },
+            "description": "지금 팔면 가치가 체감 구간에 어떻게 나뉘는지 (보관함에 안 들어가면 빈 목록)"
           },
           "sale_value": {
             "type": "integer",
@@ -2961,7 +3026,8 @@
         "type": "object",
         "description": "챔질 응답",
         "required": [
-          "outcome"
+          "outcome",
+          "sale"
         ],
         "properties": {
           "balance": {
@@ -3001,6 +3067,65 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/Outcome"
+          },
+          "sale": {
+            "$ref": "#/components/schemas/SaleStatusView",
+            "description": "오늘 판매 체감 상태"
+          }
+        }
+      },
+      "SalePartView": {
+        "type": "object",
+        "description": "판매 가치 중 한 체감 구간에 들어간 몫",
+        "required": [
+          "raw",
+          "bps"
+        ],
+        "properties": {
+          "bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "받는 비율 (bps)",
+            "minimum": 0
+          },
+          "raw": {
+            "type": "integer",
+            "format": "int64",
+            "description": "이 구간에 들어간 가치 (체감 전)"
+          }
+        }
+      },
+      "SaleStatusView": {
+        "type": "object",
+        "description": "오늘 판매 체감 상태",
+        "required": [
+          "sold_today",
+          "current_bps",
+          "tiers",
+          "resets_at"
+        ],
+        "properties": {
+          "current_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "다음에 파는 물고기가 받는 비율 (bps)",
+            "minimum": 0
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "판매 합계가 초기화되는 시각"
+          },
+          "sold_today": {
+            "type": "integer",
+            "format": "int64",
+            "description": "오늘 판매한 가치 합계 (체감 전)"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleTierView"
+            }
           }
         }
       },
@@ -3024,6 +3149,75 @@
             ],
             "format": "int64",
             "description": "오늘 판 가치(체감 전)가 이 값까지인 구간 (마지막 구간은 None)"
+          }
+        }
+      },
+      "SellItem": {
+        "type": "object",
+        "description": "미리 볼 판매 한 묶음",
+        "required": [
+          "species_id",
+          "length",
+          "quantity"
+        ],
+        "properties": {
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "species_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SellPreviewRequest": {
+        "type": "object",
+        "description": "판매 미리보기 요청",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellItem"
+            }
+          }
+        }
+      },
+      "SellPreviewResponse": {
+        "type": "object",
+        "description": "판매 미리보기 응답",
+        "required": [
+          "raw",
+          "payout",
+          "parts",
+          "sale"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePartView"
+            }
+          },
+          "payout": {
+            "type": "integer",
+            "format": "int64",
+            "description": "한 번에 팔면 받는 금액"
+          },
+          "raw": {
+            "type": "integer",
+            "format": "int64",
+            "description": "체감 전 가치 합계"
+          },
+          "sale": {
+            "$ref": "#/components/schemas/SaleStatusView"
           }
         }
       },
@@ -3085,12 +3279,20 @@
           "raw",
           "payout",
           "balance",
-          "sold_today"
+          "parts",
+          "sale"
         ],
         "properties": {
           "balance": {
             "type": "integer",
             "format": "int64"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePartView"
+            },
+            "description": "이번 판매 가치가 체감 구간에 어떻게 나뉘었는지"
           },
           "payout": {
             "type": "integer",
@@ -3101,14 +3303,13 @@
             "format": "int64",
             "description": "체감 전 가치 합계"
           },
+          "sale": {
+            "$ref": "#/components/schemas/SaleStatusView",
+            "description": "판매 뒤 오늘 판매 체감 상태"
+          },
           "sold": {
             "type": "integer",
             "format": "int64"
-          },
-          "sold_today": {
-            "type": "integer",
-            "format": "int64",
-            "description": "오늘 판매한 가치 합계"
           }
         }
       },
@@ -3273,8 +3474,9 @@
           "name",
           "capacity",
           "held",
-          "sold_today",
+          "sale",
           "sell_all_value",
+          "sell_all_parts",
           "stacks"
         ],
         "properties": {
@@ -3322,15 +3524,21 @@
             "description": "낚싯대 강화 단계 (아직 낚싯대가 없으면 None)",
             "minimum": 0
           },
+          "sale": {
+            "$ref": "#/components/schemas/SaleStatusView",
+            "description": "오늘 판매 체감 상태"
+          },
+          "sell_all_parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePartView"
+            },
+            "description": "지금 전부 팔면 가치가 체감 구간에 어떻게 나뉘는지"
+          },
           "sell_all_value": {
             "type": "integer",
             "format": "int64",
             "description": "지금 전부 팔면 받는 금액 (오늘 판매 체감 적용)"
-          },
-          "sold_today": {
-            "type": "integer",
-            "format": "int64",
-            "description": "오늘 판매한 가치 합계 (체감 전)"
           },
           "stacks": {
             "type": "array",

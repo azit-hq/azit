@@ -1,4 +1,4 @@
-use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime, Utc};
 
 use crate::game::BPS_SCALE;
 use crate::ledger::{LedgerEntry, LedgerReason};
@@ -107,6 +107,18 @@ pub fn checkin_day(now: DateTime<Utc>, offset: FixedOffset) -> NaiveDate {
     now.with_timezone(&offset).date_naive()
 }
 
+/// `offset` 기준으로 다음 날이 시작되는 시각(UTC)을 구합니다.
+pub fn next_day_start(now: DateTime<Utc>, offset: FixedOffset) -> DateTime<Utc> {
+    let tomorrow = checkin_day(now, offset)
+        .succ_opt()
+        .unwrap_or(NaiveDate::MAX)
+        .and_time(NaiveTime::MIN);
+    tomorrow
+        .and_local_timezone(offset)
+        .single()
+        .map_or(now, |start| start.with_timezone(&Utc))
+}
+
 /// 보상액과 보너스 당첨 여부를 뽑습니다. `rules`는 검증된 상태여야 합니다.
 fn roll_reward(rules: &CheckinReward, rng: &mut impl CheckinRng) -> (i64, bool) {
     if rng.chance(rules.bonus_bps) {
@@ -123,6 +135,22 @@ mod tests {
 
     const USER: UserId = UserId(1);
     const KST: FixedOffset = DAY_OFFSET;
+
+    #[test]
+    fn next_day_starts_at_local_midnight() {
+        let now = DateTime::parse_from_rfc3339("2026-12-12T23:30:00+09:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        let expected = DateTime::parse_from_rfc3339("2026-12-13T00:00:00+09:00").unwrap();
+        assert_eq!(next_day_start(now, KST), expected);
+        let just_after = DateTime::parse_from_rfc3339("2026-12-13T00:00:00+09:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        assert_eq!(
+            next_day_start(just_after, KST),
+            DateTime::parse_from_rfc3339("2026-12-14T00:00:00+09:00").unwrap()
+        );
+    }
 
     /// 보너스 없이 항상 `amount`를 주는 규칙
     fn fixed(amount: i64) -> CheckinReward {
