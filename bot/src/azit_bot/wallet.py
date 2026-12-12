@@ -143,6 +143,7 @@ REASON_LABELS = {
     "bottle_throw": "병 편지",
     "duel_stake": "대결 판돈",
     "duel_payout": "대결 정산",
+    "fish_theft": "물고기에게 뺏김",
 }
 
 

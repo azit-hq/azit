@@ -219,6 +219,35 @@ def test_reel_card_for_junk_hides_grade() -> None:
     assert not card.large
 
 
+def test_reel_card_for_thief_shows_stolen_rice() -> None:
+    thief = species(name="성마이너스", grade="common", steals=True)
+    reel = Reel(
+        outcome="caught",
+        fish=caught(species=thief, value=0, stolen=300),
+        bottle=None,
+        duel_id=None,
+        balance=700,
+    )
+
+    card = reel_card(reel, money, "시우", "강")
+
+    assert card.accent == ACCENT_DANGER
+    assert card.body is not None
+    assert "지갑을 물고 도망갔습니다! **-300톨**" in card.body
+    assert "**가치**" not in card.body
+    assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 700톨"
+
+    broke = Reel(
+        outcome="caught",
+        fish=caught(species=thief, value=0, stolen=0),
+        bottle=None,
+        duel_id=None,
+        balance=None,
+    )
+    body = reel_card(broke, money, "시우", "강").body
+    assert body is not None and "텅 비어" in body
+
+
 def test_reel_card_quotes_bottle_letter() -> None:
     bottle = Bottle(id=1, thrower_id="42", message="안녕\n잘 지내?", gift=100)
     reel = Reel(outcome="caught", fish=caught(), bottle=bottle, duel_id=None, balance=None)

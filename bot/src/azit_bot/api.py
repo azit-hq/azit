@@ -33,6 +33,7 @@ class LedgerItem(BaseModel):
         "bottle_throw",
         "duel_stake",
         "duel_payout",
+        "fish_theft",
     ]
     created_at: datetime
 

@@ -22,6 +22,7 @@ class Species(BaseModel):
     max_length: int
     is_variant: bool
     is_junk: bool
+    steals: bool = False
 
 
 class Cast(BaseModel):
@@ -53,6 +54,7 @@ class CaughtFish(BaseModel):
     server_record: bool
     first_catch_bonus: int
     todays_fish_bonus: int
+    stolen: int = 0
     announce: bool
 
 
