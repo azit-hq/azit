@@ -174,6 +174,16 @@ pub struct Storage {
     pub rod_level: Option<u32>,
 }
 
+/// 낚시터에서 나올 수 있는 어종과 낚싯대 단계
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpotPool {
+    pub spot_name: String,
+    /// 변종 포함
+    pub species: Vec<Species>,
+    /// 낚싯대가 없으면 None
+    pub rod_level: Option<u32>,
+}
+
 /// 도감 한 줄
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DexEntry {
@@ -472,6 +482,26 @@ pub async fn storage(
         capacity,
         held,
         stacks,
+        rod_level,
+    })
+}
+
+/// 확률 안내용으로 낚시터의 어종과 내 낚싯대 단계를 조회합니다. 잠긴 낚시터도 조회합니다.
+///
+/// # Arguments
+/// - `spot_key`: 낚시터 (없으면 기본 낚시터)
+pub async fn spot_pool(
+    pool: &PgPool,
+    user: UserId,
+    spot_key: Option<&str>,
+) -> Result<SpotPool, FishError> {
+    let mut conn = pool.acquire().await?;
+    let spot = resolve_spot(&mut conn, user, spot_key).await?;
+    let species = spot_species(&mut conn, spot.id).await?;
+    let rod_level = rod_level(&mut conn, user).await?;
+    Ok(SpotPool {
+        spot_name: spot.name,
+        species,
         rod_level,
     })
 }

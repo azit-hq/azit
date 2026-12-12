@@ -12,12 +12,9 @@ from azit_bot.fishing_api import (
     Dex,
     DexEntry,
     Reel,
-    Sale,
     Species,
     Spot,
     Spots,
-    Stack,
-    Storage,
 )
 from azit_bot.fishing_views import (
     AquariumView,
@@ -26,7 +23,6 @@ from azit_bot.fishing_views import (
     LetterModal,
     ResultView,
     SpotsView,
-    StorageView,
 )
 from azit_bot.ui import ACCENT_SUCCESS, ACCENT_WATER, BUSY_MESSAGE
 
@@ -70,6 +66,7 @@ def caught_reel() -> Reel:
         server_record=False,
         first_catch_bonus=0,
         todays_fish_bonus=0,
+        sale_value=50,
         announce=False,
     )
     return Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None)
@@ -105,14 +102,14 @@ async def test_cast_view_turns_button_green_on_bite() -> None:
 async def test_result_view_offers_sell_and_aquarium_for_a_catch() -> None:
     view = ResultView(cog(), ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)] == ["다시 던지기", "팔기", "수족관에 넣기"]
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "팔기", "수족관에 넣기", "확률"]
 
 
 async def test_result_view_only_offers_recast_for_a_miss() -> None:
     missed = Reel(outcome="missed", fish=None, bottle=None, duel_id=None, balance=None)
     view = ResultView(cog(), ANGLER, cast(), None, missed)  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)] == ["다시 던지기"]
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
 
 
 async def test_result_view_drops_fish_buttons_after_settling() -> None:
@@ -121,7 +118,7 @@ async def test_result_view_drops_fish_buttons_after_settling() -> None:
 
     await view.settle(interaction, "💰 팔았습니다.")  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)] == ["다시 던지기"]
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
     texts = [i.content for i in view.walk_children() if isinstance(i, discord.ui.TextDisplay)]
     assert "💰 팔았습니다." in texts
 
@@ -134,67 +131,6 @@ async def test_result_view_hides_buttons_on_timeout() -> None:
 
     assert buttons(view) == []
     view.message.edit.assert_awaited_once()  # type: ignore[attr-defined]
-
-
-def storage(stacks: int = 2) -> Storage:
-    rows = [
-        Stack(species=caught_reel().fish.species, length=100 + i, quantity=3, value=10)  # type: ignore[union-attr]
-        for i in range(stacks)
-    ]
-    return Storage(
-        level=1,
-        name="나무 상자",
-        capacity=50,
-        held=3 * stacks,
-        next_upgrade_cost=1000,
-        rod_level=1,
-        next_enhance=None,
-        stacks=rows,
-    )
-
-
-def storage_cog(sell: AsyncMock) -> SimpleNamespace:
-    fishing = SimpleNamespace(sell=sell, storage=AsyncMock(return_value=storage()))
-    return SimpleNamespace(
-        money=lambda amount: f"{amount:,}톨",
-        fishing=fishing,
-        currency=SimpleNamespace(refresh=AsyncMock()),
-    )
-
-
-async def test_storage_view_lists_stacks_in_a_select() -> None:
-    view = StorageView(storage_cog(AsyncMock()), ANGLER, storage())  # type: ignore[arg-type]
-
-    [select] = [i for i in view.walk_children() if isinstance(i, discord.ui.Select)]
-    assert select.max_values == 2
-    assert [b.label for b in buttons(view)] == [
-        "전부 팔기",
-        "보관함 업그레이드 1,000톨",
-        "낚싯대 강화",
-    ]
-    assert buttons(view)[2].disabled
-
-
-async def test_storage_view_asks_before_selling_everything() -> None:
-    view = StorageView(storage_cog(AsyncMock()), ANGLER, storage())  # type: ignore[arg-type]
-    interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()))
-
-    await view.ask_sell_all(interaction)  # type: ignore[arg-type]
-
-    assert [b.label for b in buttons(view)] == ["정말 전부 팔기", "취소"]
-
-
-async def test_storage_view_sells_each_selected_stack_whole() -> None:
-    sale = Sale(sold=3, raw=30, payout=30, balance=60, sold_today=30)
-    sell = AsyncMock(return_value=sale)
-    view = StorageView(storage_cog(sell), ANGLER, storage())  # type: ignore[arg-type]
-    interaction = SimpleNamespace(id=99)
-
-    note = await view.sell_stacks(interaction, ["7:100", "7:101"])  # type: ignore[arg-type]
-
-    assert [call.args[1] for call in sell.await_args_list] == ["99-0", "99-1"]
-    assert sell.await_args_list[0].args[2]["quantity"] == 3
-    assert note == "💰 물고기 6마리를 60톨에 팔았습니다. (잔액: 60톨)"
 
 
 def plain_cog() -> SimpleNamespace:
@@ -221,13 +157,13 @@ async def test_dex_view_turns_pages() -> None:
     view = DexView(plain_cog(), ANGLER, dex(25))  # type: ignore[arg-type]
     interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()))
 
-    prev, label, after = buttons(view)
+    prev, label, after = buttons(view)[:3]
     assert prev.disabled and label.label == "1/3" and not after.disabled
 
     await view.turn(1)(interaction)  # type: ignore[arg-type]
     await view.turn(1)(interaction)  # type: ignore[arg-type]
 
-    prev, label, after = buttons(view)
+    prev, label, after = buttons(view)[:3]
     assert not prev.disabled and label.label == "3/3" and after.disabled
 
 
@@ -268,7 +204,7 @@ async def test_aquarium_view_lists_fish_to_take_out() -> None:
     [select] = [i for i in view.walk_children() if isinstance(i, discord.ui.Select)]
     assert [o.value for o in select.options] == ["5"]
     assert "1.23m" in select.options[0].label
-    [expand] = buttons(view)
+    expand = buttons(view)[0]
     assert expand.disabled
 
 

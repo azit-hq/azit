@@ -9,8 +9,8 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use azit_core::fishing::{ReelOutcome, SpeciesId};
-use azit_core::fishing_economy::{enhance_cost, enhance_success_bps};
+use azit_core::fishing::{ReelOutcome, SpeciesId, grade_odds_ppm};
+use azit_core::fishing_economy::{enhance_cost, enhance_success_bps, sale_preview};
 use azit_core::fishing_settings::FishingSettings;
 use azit_db::fishing::{self, CaughtFish, FishError, FishStack, FoundBottle, SpeciesInfo};
 use azit_db::fishing_shop::{self, SellTarget, Upgrade};
@@ -95,6 +95,8 @@ pub struct CaughtView {
     pub todays_fish_bonus: i64,
     /// 쌀을 뺏어 가는 물고기에게 뺏긴 금액
     pub stolen: i64,
+    /// 지금 이 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용, 보관함에 안 들어가면 0)
+    pub sale_value: i64,
     /// 채널에 알릴 만한지
     pub announce: bool,
 }
@@ -130,6 +132,8 @@ pub struct StackView {
     pub quantity: i64,
     /// 한 마리 가치 (판매 체감 전)
     pub value: i64,
+    /// 지금 이 묶음에서 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)
+    pub sale_value: i64,
 }
 
 /// 다음 강화 정보
@@ -155,6 +159,10 @@ pub struct StorageResponse {
     pub rod_level: Option<u32>,
     /// 최고 단계면 None
     pub next_enhance: Option<EnhanceInfo>,
+    /// 오늘 판매한 가치 합계 (체감 전)
+    pub sold_today: i64,
+    /// 지금 전부 팔면 받는 금액 (오늘 판매 체감 적용)
+    pub sell_all_value: i64,
     pub stacks: Vec<StackView>,
 }
 
@@ -294,6 +302,52 @@ pub struct RankingResponse {
     pub entries: Vec<RankingView>,
 }
 
+/// 확률 안내 조회 조건
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct OddsQuery {
+    /// 낚시터 key (없으면 기본 낚시터)
+    pub spot: Option<String>,
+}
+
+/// 등급 하나가 나올 확률
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct GradeOddsView {
+    /// `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`
+    pub grade: String,
+    /// 확률 (ppm, 1,000,000 = 100%)
+    pub ppm: u64,
+}
+
+/// 낚시 확률 안내 응답
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct FishingOddsResponse {
+    pub spot_name: String,
+    /// 확률에 반영한 낚싯대 단계 (낚싯대가 없으면 0)
+    pub rod_level: u32,
+    /// 낚싯대 1단계당 희귀 이상 가중치 증가율 (bps)
+    pub rod_rare_bonus_bps: u32,
+    /// 이 낚시터에서 나오는 등급만 들어 있습니다.
+    pub grades: Vec<GradeOddsView>,
+    /// 변종이 있는 어종이 변종으로 바뀔 확률 (bps)
+    pub variant_bps: u32,
+    /// 병 편지를 함께 건질 확률 (bps)
+    pub bottle_catch_bps: u32,
+    /// 최고 단계면 None
+    pub next_enhance: Option<EnhanceInfo>,
+    /// 하루 판매 체감 구간
+    pub sale_tiers: Vec<SaleTierView>,
+}
+
+/// 하루 판매 체감 구간 하나
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SaleTierView {
+    /// 오늘 판 가치(체감 전)가 이 값까지인 구간 (마지막 구간은 None)
+    pub up_to: Option<i64>,
+    /// 받는 비율 (bps)
+    pub bps: u32,
+}
+
 /// 오늘의 물고기 응답
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct TodayResponse {
@@ -411,13 +465,16 @@ pub async fn reel(
             let settings = settings::fishing(conn).await?;
             let day = settings::today(conn, now).await?;
             let reel = fishing::reel(conn, user, cast_id, now, day, &settings).await?;
+            let sold_today = fishing_shop::sold_today(conn, user, day).await?;
             to_value(ReelResponse {
                 outcome: match reel.outcome {
                     ReelOutcome::TooEarly => Outcome::TooEarly,
                     ReelOutcome::Caught => Outcome::Caught,
                     ReelOutcome::Missed => Outcome::Missed,
                 },
-                fish: reel.fish.map(caught_view),
+                fish: reel
+                    .fish
+                    .map(|fish| caught_view(fish, sold_today, &settings)),
                 bottle: reel.bottle.map(bottle_view),
                 duel_id: reel.duel_id,
                 balance: reel.balance,
@@ -443,19 +500,19 @@ pub async fn get_storage(
     State(state): State<AppState>,
     Actor(user): Actor,
 ) -> Result<Json<StorageResponse>, ApiError> {
-    let settings = load_settings(&state).await?;
+    let mut conn = state.pool.acquire().await?;
+    let settings = settings::fishing(&mut conn).await?;
+    let day = settings::today(&mut conn, Utc::now()).await?;
+    let sold_today = fishing_shop::sold_today(&mut conn, user, day).await?;
+    drop(conn);
     let storage = fishing::storage(&state.pool, user, &settings).await?;
-    let rod = storage.rod_level.unwrap_or(0);
-    let rules = &settings.enhance;
-    let next_enhance = if rod < rules.max_level {
-        enhance_cost(rod, rules).map(|cost| EnhanceInfo {
-            cost,
-            success_bps: enhance_success_bps(rod, rules),
-            drops_on_failure: rod >= rules.drop_from_level,
+    let total = storage
+        .stacks
+        .iter()
+        .try_fold(0_i64, |sum, s| {
+            s.value.checked_mul(s.quantity)?.checked_add(sum)
         })
-    } else {
-        None
-    };
+        .ok_or(FishError::Overflow)?;
     Ok(Json(StorageResponse {
         level: storage.level,
         name: storage.name,
@@ -463,8 +520,14 @@ pub async fn get_storage(
         held: storage.held,
         next_upgrade_cost: level_cost(&settings.storage_costs, storage.level),
         rod_level: storage.rod_level,
-        next_enhance,
-        stacks: storage.stacks.into_iter().map(stack_view).collect(),
+        next_enhance: next_enhance(storage.rod_level.unwrap_or(0), &settings),
+        sold_today,
+        sell_all_value: sale_value(total, sold_today, &settings),
+        stacks: storage
+            .stacks
+            .into_iter()
+            .map(|stack| stack_view(stack, sold_today, &settings))
+            .collect(),
     }))
 }
 
@@ -886,6 +949,53 @@ pub async fn get_ranking(
     }))
 }
 
+/// 낚시터와 내 낚싯대 단계에 맞춘 등급 확률, 강화 확률, 판매 체감 구간을 조회합니다.
+#[utoipa::path(
+    get,
+    path = "/v1/fishing/odds",
+    tag = "fishing",
+    params(ActAsHeader, OddsQuery),
+    responses(
+        (status = 200, description = "성공", body = FishingOddsResponse),
+        (status = "4XX", description = "요청 오류", body = ErrorBody),
+    ),
+    security(("service_key" = []))
+)]
+pub async fn get_odds(
+    State(state): State<AppState>,
+    Actor(user): Actor,
+    query: Result<Query<OddsQuery>, QueryRejection>,
+) -> Result<Json<FishingOddsResponse>, ApiError> {
+    let Query(query) = query.map_err(|_| ApiError::INVALID_REQUEST)?;
+    let settings = load_settings(&state).await?;
+    let pool = fishing::spot_pool(&state.pool, user, query.spot.as_deref()).await?;
+    let rod_level = pool.rod_level.unwrap_or(0);
+    let grades = grade_odds_ppm(&pool.species, rod_level, &settings.catch)
+        .into_iter()
+        .map(|(grade, ppm)| GradeOddsView {
+            grade: grade.key().to_owned(),
+            ppm,
+        })
+        .collect();
+    Ok(Json(FishingOddsResponse {
+        spot_name: pool.spot_name,
+        rod_level,
+        rod_rare_bonus_bps: settings.catch.rod_rare_bonus_bps,
+        grades,
+        variant_bps: settings.catch.variant_bps,
+        bottle_catch_bps: settings.bottle.catch_bps,
+        next_enhance: next_enhance(rod_level, &settings),
+        sale_tiers: settings
+            .sale_tiers
+            .iter()
+            .map(|tier| SaleTierView {
+                up_to: tier.up_to,
+                bps: tier.bps,
+            })
+            .collect(),
+    }))
+}
+
 /// 오늘의 물고기를 조회합니다.
 #[utoipa::path(
     get,
@@ -921,6 +1031,23 @@ async fn load_settings(state: &AppState) -> Result<FishingSettings, ApiError> {
     settings::fishing(&mut conn).await
 }
 
+fn next_enhance(rod: u32, settings: &FishingSettings) -> Option<EnhanceInfo> {
+    let rules = &settings.enhance;
+    if rod >= rules.max_level {
+        return None;
+    }
+    enhance_cost(rod, rules).map(|cost| EnhanceInfo {
+        cost,
+        success_bps: enhance_success_bps(rod, rules),
+        drops_on_failure: rod >= rules.drop_from_level,
+    })
+}
+
+/// 설정을 읽을 때 체감 구간을 검사하므로 `None`이 나오지 않지만, 나오면 0으로 둡니다.
+fn sale_value(raw: i64, sold_today: i64, settings: &FishingSettings) -> i64 {
+    sale_preview(raw, sold_today, &settings.sale_tiers).unwrap_or(0)
+}
+
 fn level_cost(costs: &[i64], level: u32) -> Option<i64> {
     usize::try_from(level)
         .ok()
@@ -951,7 +1078,12 @@ fn species_view(info: SpeciesInfo) -> SpeciesView {
     }
 }
 
-fn caught_view(fish: CaughtFish) -> CaughtView {
+fn caught_view(fish: CaughtFish, sold_today: i64, settings: &FishingSettings) -> CaughtView {
+    let sale_value = if fish.species.species.steals {
+        0
+    } else {
+        sale_value(fish.value, sold_today, settings)
+    };
     CaughtView {
         species: species_view(fish.species),
         length: fish.length,
@@ -962,6 +1094,7 @@ fn caught_view(fish: CaughtFish) -> CaughtView {
         first_catch_bonus: fish.first_catch_bonus,
         todays_fish_bonus: fish.todays_fish_bonus,
         stolen: fish.stolen,
+        sale_value,
         announce: fish.announce,
     }
 }
@@ -975,8 +1108,9 @@ fn bottle_view(bottle: FoundBottle) -> BottleView {
     }
 }
 
-fn stack_view(stack: FishStack) -> StackView {
+fn stack_view(stack: FishStack, sold_today: i64, settings: &FishingSettings) -> StackView {
     StackView {
+        sale_value: sale_value(stack.value, sold_today, settings),
         species: species_view(stack.species),
         length: stack.length,
         quantity: stack.quantity,

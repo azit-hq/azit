@@ -109,6 +109,31 @@ class CurrencyInfo(BaseModel):
     unit: str
 
 
+class CheckinOdds(BaseModel):
+    """출석 보상 범위"""
+
+    reward_min: int
+    reward_max: int
+    reward_step: int
+    bonus: int
+    bonus_bps: int
+
+
+class CoinflipOdds(BaseModel):
+    """동전 뒤집기 배당"""
+
+    win_bonus_bps: int
+    loss_divisor_min: int
+    loss_divisor_max: int
+
+
+class GameOdds(BaseModel):
+    """출석·동전 확률 안내"""
+
+    checkin: CheckinOdds
+    coinflip: CoinflipOdds
+
+
 class ApiError(Exception):
     """API가 거부했거나 호출에 실패한 경우. `message`는 사용자에게 그대로 보여 줍니다."""
 
@@ -150,6 +175,9 @@ class AzitClient:
 
     async def currency(self, user_id: int) -> CurrencyInfo:
         return await self.request(CurrencyInfo, "GET", "/v1/settings/currency", user_id)
+
+    async def odds(self, user_id: int) -> GameOdds:
+        return await self.request(GameOdds, "GET", "/v1/settings/odds", user_id)
 
     async def checkin(self, user_id: int, idempotency_key: str) -> CheckinResult:
         return await self.request(
@@ -194,7 +222,7 @@ class AzitClient:
         user_id: int,
         *,
         idempotency_key: str | None = None,
-        params: dict[str, int] | None = None,
+        params: dict[str, int | str] | None = None,
         json: dict[str, object] | None = None,
     ) -> T:
         """API를 부르고 응답 본문을 `model`로 읽습니다."""
@@ -214,7 +242,7 @@ class AzitClient:
         path: str,
         user_id: int,
         idempotency_key: str | None,
-        params: dict[str, int] | None,
+        params: dict[str, int | str] | None,
         json: dict[str, object] | None,
     ) -> httpx.Response:
         headers = {"X-Azit-Act-As": str(user_id)}

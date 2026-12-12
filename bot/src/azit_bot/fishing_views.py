@@ -14,7 +14,6 @@ from azit_bot.fishing_api import (
     Reel,
     SellTarget,
     Spots,
-    Storage,
 )
 from azit_bot.fishing_text import (
     GRADE_LABELS,
@@ -22,16 +21,11 @@ from azit_bot.fishing_text import (
     dex_card,
     dex_page_count,
     duel_card,
-    format_enhancement,
     format_length,
-    format_sale,
-    parse_stack_value,
     reel_card,
     species_label,
     spot_line,
     stack_emoji,
-    stack_value,
-    storage_card,
 )
 from azit_bot.ui import (
     ACCENT_DANGER,
@@ -60,6 +54,8 @@ NO_MENTIONS = discord.AllowedMentions.none()
 # 낚시터 하나가 컴포넌트 세 개를 써서 메시지 한도(40개)를 넘지 않는 개수입니다.
 SPOT_LIMIT = 10
 LETTER_MAX_LENGTH = 1000
+# 화면 사이를 오가는 버튼: key → (이름, 이모지)
+PANELS = {"storage": ("보관함", "🧺"), "dex": ("도감", "📖"), "aquarium": ("수족관", "🐠")}
 
 log = logging.getLogger(__name__)
 
@@ -202,6 +198,8 @@ class ResultView(OwnedLayoutView):
         )
         recast.callback = self.recast
         row: discord.ui.ActionRow = discord.ui.ActionRow(recast)
+        odds = discord.ui.Button(label="확률", emoji="🎲", style=discord.ButtonStyle.secondary)
+        odds.callback = self.show_odds
         if self.fish is not None:
             sell = discord.ui.Button(label="팔기", emoji="💰", style=discord.ButtonStyle.success)
             sell.callback = self.sell
@@ -211,7 +209,11 @@ class ResultView(OwnedLayoutView):
             keep.callback = self.keep
             row.add_item(sell)
             row.add_item(keep)
+        row.add_item(odds)
         return row
+
+    async def show_odds(self, interaction: discord.Interaction) -> None:
+        await self.cog.send_odds(interaction, self.spot)
 
     async def recast(self, interaction: discord.Interaction) -> None:
         async def recast() -> None:
@@ -338,6 +340,31 @@ class PanelView(OwnedLayoutView):
         self.render()
         await interaction.edit_original_response(view=self, allowed_mentions=NO_MENTIONS)
 
+    def nav_row(self, current: str) -> discord.ui.ActionRow:
+        """보관함·도감·수족관 사이를 오가는 버튼과 확률 보기 버튼입니다."""
+        row: discord.ui.ActionRow = discord.ui.ActionRow()
+        for key, (label, emoji) in PANELS.items():
+            if key == current:
+                continue
+            button = discord.ui.Button(
+                label=label, emoji=emoji, style=discord.ButtonStyle.secondary
+            )
+            button.callback = self.go_to(key)
+            row.add_item(button)
+        odds = discord.ui.Button(label="확률", emoji="🎲", style=discord.ButtonStyle.secondary)
+        odds.callback = self.show_odds
+        row.add_item(odds)
+        return row
+
+    def go_to(self, key: str) -> Callable[[discord.Interaction], Awaitable[None]]:
+        async def callback(interaction: discord.Interaction) -> None:
+            await self.cog.switch_panel(interaction, key, self)
+
+        return callback
+
+    async def show_odds(self, interaction: discord.Interaction) -> None:
+        await self.cog.send_odds(interaction, None)
+
     async def on_timeout(self) -> None:
         if self.message is None:
             return
@@ -346,146 +373,6 @@ class PanelView(OwnedLayoutView):
             await self.message.edit(view=self, allowed_mentions=NO_MENTIONS)
         except discord.HTTPException as err:
             log.warning("failed to close fishing panel: %s", err.status)
-
-
-class StorageView(PanelView):
-    """보관함 화면과 판매·업그레이드·강화 조작"""
-
-    def __init__(
-        self, cog: Fishing, owner: discord.User | discord.Member, storage: Storage
-    ) -> None:
-        super().__init__(cog, owner)
-        self.storage = storage
-        self.confirm_all = False
-        self.render()
-
-    def card(self) -> Card:
-        return storage_card(self.storage, self.cog.money, self.owner.display_name)
-
-    async def reload(self) -> None:
-        self.confirm_all = False
-        self.storage = await self.cog.fishing.storage(self.owner_id)
-
-    def controls(self) -> list[discord.ui.Item]:
-        money = self.cog.money
-        items: list[discord.ui.Item] = []
-        stacks = self.storage.stacks[:SELECT_LIMIT]
-        if stacks:
-            select: discord.ui.Select = discord.ui.Select(
-                placeholder="팔 물고기 고르기 (여러 개 가능)",
-                max_values=len(stacks),
-                options=[
-                    discord.SelectOption(
-                        label=f"{species_label(s.species)} {format_length(s.length)}"[:100],
-                        description=f"{s.quantity:,}마리 · 마리당 {money(s.value)}"[:100],
-                        value=stack_value(s),
-                        emoji=stack_emoji(s.species),
-                    )
-                    for s in stacks
-                ],
-            )
-
-            async def sell_selected(interaction: discord.Interaction) -> None:
-                await self.act(interaction, lambda: self.sell_stacks(interaction, select.values))
-
-            select.callback = sell_selected
-            items.append(discord.ui.ActionRow(select))
-        items.append(self.confirm_row() if self.confirm_all else self.button_row())
-        return items
-
-    def button_row(self) -> discord.ui.ActionRow:
-        money = self.cog.money
-        sell_all = discord.ui.Button(
-            label="전부 팔기",
-            emoji="💰",
-            style=discord.ButtonStyle.success,
-            disabled=not self.storage.stacks,
-        )
-        sell_all.callback = self.ask_sell_all
-        cost = self.storage.next_upgrade_cost
-        upgrade = discord.ui.Button(
-            label="보관함 업그레이드" if cost is None else f"보관함 업그레이드 {money(cost)}",
-            emoji="⬆️",
-            disabled=cost is None,
-        )
-        upgrade.callback = self.upgrade
-        enhance_info = self.storage.next_enhance
-        enhance = discord.ui.Button(
-            label="낚싯대 강화"
-            if enhance_info is None
-            else f"낚싯대 강화 {money(enhance_info.cost)}",
-            emoji="✨",
-            disabled=enhance_info is None,
-        )
-        enhance.callback = self.enhance
-        return discord.ui.ActionRow(sell_all, upgrade, enhance)
-
-    def confirm_row(self) -> discord.ui.ActionRow:
-        confirm = discord.ui.Button(label="정말 전부 팔기", style=discord.ButtonStyle.danger)
-        confirm.callback = self.sell_all
-        cancel = discord.ui.Button(label="취소", style=discord.ButtonStyle.secondary)
-        cancel.callback = self.cancel
-        return discord.ui.ActionRow(confirm, cancel)
-
-    async def ask_sell_all(self, interaction: discord.Interaction) -> None:
-        self.confirm_all = True
-        await self.redraw(interaction)
-
-    async def cancel(self, interaction: discord.Interaction) -> None:
-        self.confirm_all = False
-        await self.redraw(interaction)
-
-    async def sell_all(self, interaction: discord.Interaction) -> None:
-        async def sell() -> str:
-            sale = await self.cog.fishing.sell(self.owner_id, str(interaction.id), {"kind": "all"})
-            return f"💰 {format_sale(sale, self.cog.money)}"
-
-        await self.act(interaction, sell)
-
-    async def sell_stacks(self, interaction: discord.Interaction, values: list[str]) -> str:
-        """고른 묶음을 하나씩 다 팝니다. 중간에 실패하면 거기까지 판 결과를 알립니다."""
-        # 화면을 연 뒤 낚시나 다른 판매로 수량이 바뀌었을 수 있어 지금 수량을 다시 받습니다.
-        self.storage = await self.cog.fishing.storage(self.owner_id)
-        quantities = {stack_value(s): s.quantity for s in self.storage.stacks}
-        sold = payout = 0
-        balance: int | None = None
-        for index, value in enumerate(values):
-            parsed = parse_stack_value(value)
-            if parsed is None or value not in quantities:
-                continue
-            species_id, length = parsed
-            target: SellTarget = {
-                "kind": "stack",
-                "species_id": species_id,
-                "length": length,
-                "quantity": quantities[value],
-            }
-            try:
-                sale = await self.cog.fishing.sell(
-                    self.owner_id, f"{interaction.id}-{index}", target
-                )
-            except ApiError:
-                if sold == 0:
-                    raise
-                break
-            sold, payout, balance = sold + sale.sold, payout + sale.payout, sale.balance
-        money = self.cog.money
-        tail = "" if balance is None else f" (잔액: {money(balance)})"
-        return f"💰 물고기 {sold:,}마리를 {money(payout)}에 팔았습니다.{tail}"
-
-    async def upgrade(self, interaction: discord.Interaction) -> None:
-        async def upgrade() -> str:
-            up = await self.cog.fishing.upgrade_storage(self.owner_id, str(interaction.id))
-            return f"⬆️ 보관함을 {up.level}단계로 올렸습니다. (비용 {self.cog.money(up.cost)})"
-
-        await self.act(interaction, upgrade)
-
-    async def enhance(self, interaction: discord.Interaction) -> None:
-        async def enhance() -> str:
-            result = await self.cog.fishing.enhance_rod(self.owner_id, str(interaction.id))
-            return format_enhancement(result, self.cog.money)
-
-        await self.act(interaction, enhance)
 
 
 class DexView(PanelView):
@@ -524,7 +411,11 @@ class DexView(PanelView):
         label = discord.ui.Button(label=f"{self.page + 1}/{pages}", disabled=True)
         after = discord.ui.Button(emoji="▶️", disabled=self.page + 1 >= pages)
         after.callback = self.turn(1)
-        return [discord.ui.ActionRow(select), discord.ui.ActionRow(prev, label, after)]
+        return [
+            discord.ui.ActionRow(select),
+            discord.ui.ActionRow(prev, label, after),
+            self.nav_row("dex"),
+        ]
 
     def turn(self, step: int) -> Callable[[discord.Interaction], Awaitable[None]]:
         async def callback(interaction: discord.Interaction) -> None:
@@ -632,6 +523,7 @@ class AquariumView(PanelView):
         )
         expand.callback = self.expand
         items.append(discord.ui.ActionRow(expand))
+        items.append(self.nav_row("aquarium"))
         return items
 
     async def expand(self, interaction: discord.Interaction) -> None:

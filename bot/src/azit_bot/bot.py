@@ -9,6 +9,7 @@ from azit_bot.currency import Currency
 from azit_bot.fishing import Fishing
 from azit_bot.fishing_api import FishingApi
 from azit_bot.game import Game
+from azit_bot.help import Help
 from azit_bot.i18n import KoreanTranslator
 from azit_bot.inventory import Inventory
 from azit_bot.wallet import Wallet
@@ -32,8 +33,10 @@ class AzitBot(commands.Bot):
         await self.tree.set_translator(KoreanTranslator())
         await self.add_cog(Wallet(self.api, self.currency))
         await self.add_cog(Game(self.api, self.currency))
-        await self.add_cog(Inventory(self.api))
-        await self.add_cog(Fishing(FishingApi(self.api), self.currency))
+        fishing = Fishing(FishingApi(self.api), self.currency)
+        await self.add_cog(fishing)
+        await self.add_cog(Inventory(self.api, fishing))
+        await self.add_cog(Help(self.api, fishing))
         if self.settings.discord_dev_guild_id is None:
             synced = await self.tree.sync()
         else:

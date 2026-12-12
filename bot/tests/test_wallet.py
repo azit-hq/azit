@@ -2,7 +2,7 @@ from datetime import date
 
 import httpx
 
-from azit_bot.api import AzitClient, CheckinResult
+from azit_bot.api import AzitClient, CheckinOdds, CheckinResult
 from azit_bot.currency import Currency
 from azit_bot.ui import ACCENT_GOLD
 from azit_bot.wallet import DISCORD_MAX_INT, Wallet
@@ -30,6 +30,12 @@ def test_checkin_message_without_bonus() -> None:
     assert card.title == "✅ 출석 완료"
     assert card.body == "**80톨**을 받았습니다."
     assert card.footer == "잔액 1,500톨"
+
+
+def test_checkin_message_shows_reward_range() -> None:
+    odds = CheckinOdds(reward_min=1000, reward_max=2000, reward_step=10, bonus=50000, bonus_bps=30)
+    card = make_wallet().format_checkin(checkin_result(80, bonus=False), odds)
+    assert card.footer == "잔액 1,500톨 · 보상 1,000톨~2,000톨 · 0.3% 확률로 50,000톨"
 
 
 def test_checkin_message_celebrates_bonus() -> None:

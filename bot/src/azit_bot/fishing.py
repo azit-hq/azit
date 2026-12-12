@@ -34,8 +34,9 @@ from azit_bot.fishing_views import (
     LetterModal,
     PanelView,
     SpotsView,
-    StorageView,
 )
+from azit_bot.odds_text import fishing_odds_body
+from azit_bot.storage_view import StorageView
 from azit_bot.ui import (
     ACCENT_GOLD,
     ACCENT_MUTED,
@@ -413,6 +414,39 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         view = make(data)
         await interaction.response.send_message(view=view, allowed_mentions=NO_MENTIONS)
         view.message = await interaction.original_response()
+
+    async def switch_panel(
+        self,
+        interaction: discord.Interaction,
+        key: str,
+        old: discord.ui.View | discord.ui.LayoutView | None = None,
+    ) -> None:
+        """지금 메시지를 보관함·도감·수족관 화면으로 바꿉니다."""
+        user = interaction.user
+        try:
+            view: PanelView
+            if key == "storage":
+                view = StorageView(self, user, await self.fishing.storage(user.id))
+            elif key == "dex":
+                view = DexView(self, user, await self.fishing.dex(user.id))
+            else:
+                view = AquariumView(self, user, await self.fishing.aquarium(user.id))
+        except ApiError as err:
+            await send_error(interaction, err.message)
+            return
+        if old is not None:
+            old.stop()
+        await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
+        view.message = await interaction.original_response()
+
+    async def send_odds(self, interaction: discord.Interaction, spot: str | None) -> None:
+        """낚시터와 내 낚싯대 기준 확률을 본인에게만 보여 줍니다."""
+        await self.respond(
+            interaction,
+            lambda: self.fishing.odds(interaction.user.id, spot),
+            lambda odds: Card("🎲 확률 정보", fishing_odds_body(odds, self.money), ACCENT_WATER),
+            private=True,
+        )
 
     def money(self, amount: int) -> str:
         return self.currency.format(amount)

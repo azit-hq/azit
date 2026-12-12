@@ -831,6 +831,62 @@
         ]
       }
     },
+    "/v1/fishing/odds": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "낚시터와 내 낚싯대 단계에 맞춘 등급 확률, 강화 확률, 판매 체감 구간을 조회합니다.",
+        "operationId": "get_odds",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "spot",
+            "in": "query",
+            "description": "낚시터 key (없으면 기본 낚시터)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FishingOddsResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/fishing/rod/enhance": {
       "post": {
         "tags": [
@@ -1659,6 +1715,53 @@
         ]
       }
     },
+    "/v1/settings/odds": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "출석 보상 범위와 동전 뒤집기 배당을 조회합니다. 운영 설정에서 바로 읽습니다.",
+        "operationId": "get_odds",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameOddsResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/transfers": {
       "post": {
         "tags": [
@@ -2016,6 +2119,7 @@
           "first_catch_bonus",
           "todays_fish_bonus",
           "stolen",
+          "sale_value",
           "announce"
         ],
         "properties": {
@@ -2037,6 +2141,11 @@
           },
           "personal_record": {
             "type": "boolean"
+          },
+          "sale_value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "지금 이 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용, 보관함에 안 들어가면 0)"
           },
           "server_record": {
             "type": "boolean"
@@ -2078,6 +2187,45 @@
           }
         }
       },
+      "CheckinOdds": {
+        "type": "object",
+        "description": "출석 보상 안내",
+        "required": [
+          "reward_min",
+          "reward_max",
+          "reward_step",
+          "bonus",
+          "bonus_bps"
+        ],
+        "properties": {
+          "bonus": {
+            "type": "integer",
+            "format": "int64",
+            "description": "당첨되면 보상 대신 받는 금액"
+          },
+          "bonus_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "보너스 당첨 확률 (bps)",
+            "minimum": 0
+          },
+          "reward_max": {
+            "type": "integer",
+            "format": "int64",
+            "description": "보상 최댓값 (배수 적용)"
+          },
+          "reward_min": {
+            "type": "integer",
+            "format": "int64",
+            "description": "보상 최솟값 (배수 적용)"
+          },
+          "reward_step": {
+            "type": "integer",
+            "format": "int64",
+            "description": "보상이 이 값 단위로 나옵니다."
+          }
+        }
+      },
       "CheckinResponse": {
         "type": "object",
         "description": "출석 응답",
@@ -2104,6 +2252,35 @@
           "reward": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CoinflipOdds": {
+        "type": "object",
+        "description": "동전 뒤집기 안내",
+        "required": [
+          "win_bonus_bps",
+          "loss_divisor_min",
+          "loss_divisor_max"
+        ],
+        "properties": {
+          "loss_divisor_max": {
+            "type": "integer",
+            "format": "int32",
+            "description": "졌을 때 잃는 몫 1/k의 k 상한 (올인일 때)",
+            "minimum": 0
+          },
+          "loss_divisor_min": {
+            "type": "integer",
+            "format": "int32",
+            "description": "졌을 때 잃는 몫 1/k의 k 상한 (배팅 비율 0일 때)",
+            "minimum": 0
+          },
+          "win_bonus_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "이겼을 때 배팅액에 더해 주는 비율 (bps)",
+            "minimum": 0
           }
         }
       },
@@ -2439,6 +2616,109 @@
           }
         }
       },
+      "FishingOddsResponse": {
+        "type": "object",
+        "description": "낚시 확률 안내 응답",
+        "required": [
+          "spot_name",
+          "rod_level",
+          "rod_rare_bonus_bps",
+          "grades",
+          "variant_bps",
+          "bottle_catch_bps",
+          "sale_tiers"
+        ],
+        "properties": {
+          "bottle_catch_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "병 편지를 함께 건질 확률 (bps)",
+            "minimum": 0
+          },
+          "grades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GradeOddsView"
+            },
+            "description": "이 낚시터에서 나오는 등급만 들어 있습니다."
+          },
+          "next_enhance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EnhanceInfo",
+                "description": "최고 단계면 None"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rod_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "확률에 반영한 낚싯대 단계 (낚싯대가 없으면 0)",
+            "minimum": 0
+          },
+          "rod_rare_bonus_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "낚싯대 1단계당 희귀 이상 가중치 증가율 (bps)",
+            "minimum": 0
+          },
+          "sale_tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleTierView"
+            },
+            "description": "하루 판매 체감 구간"
+          },
+          "spot_name": {
+            "type": "string"
+          },
+          "variant_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "변종이 있는 어종이 변종으로 바뀔 확률 (bps)",
+            "minimum": 0
+          }
+        }
+      },
+      "GameOddsResponse": {
+        "type": "object",
+        "description": "출석·동전 확률 안내 응답",
+        "required": [
+          "checkin",
+          "coinflip"
+        ],
+        "properties": {
+          "checkin": {
+            "$ref": "#/components/schemas/CheckinOdds"
+          },
+          "coinflip": {
+            "$ref": "#/components/schemas/CoinflipOdds"
+          }
+        }
+      },
+      "GradeOddsView": {
+        "type": "object",
+        "description": "등급 하나가 나올 확률",
+        "required": [
+          "grade",
+          "ppm"
+        ],
+        "properties": {
+          "grade": {
+            "type": "string",
+            "description": "`common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`"
+          },
+          "ppm": {
+            "type": "integer",
+            "format": "int64",
+            "description": "확률 (ppm, 1,000,000 = 100%)",
+            "minimum": 0
+          }
+        }
+      },
       "InventoryEntry": {
         "type": "object",
         "description": "가진 아이템 한 종류",
@@ -2724,6 +3004,29 @@
           }
         }
       },
+      "SaleTierView": {
+        "type": "object",
+        "description": "하루 판매 체감 구간 하나",
+        "required": [
+          "bps"
+        ],
+        "properties": {
+          "bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "받는 비율 (bps)",
+            "minimum": 0
+          },
+          "up_to": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "오늘 판 가치(체감 전)가 이 값까지인 구간 (마지막 구간은 None)"
+          }
+        }
+      },
       "SellRequest": {
         "oneOf": [
           {
@@ -2934,7 +3237,8 @@
           "species",
           "length",
           "quantity",
-          "value"
+          "value",
+          "sale_value"
         ],
         "properties": {
           "length": {
@@ -2945,6 +3249,11 @@
           "quantity": {
             "type": "integer",
             "format": "int64"
+          },
+          "sale_value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "지금 이 묶음에서 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)"
           },
           "species": {
             "$ref": "#/components/schemas/SpeciesView"
@@ -2964,6 +3273,8 @@
           "name",
           "capacity",
           "held",
+          "sold_today",
+          "sell_all_value",
           "stacks"
         ],
         "properties": {
@@ -3010,6 +3321,16 @@
             "format": "int32",
             "description": "낚싯대 강화 단계 (아직 낚싯대가 없으면 None)",
             "minimum": 0
+          },
+          "sell_all_value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "지금 전부 팔면 받는 금액 (오늘 판매 체감 적용)"
+          },
+          "sold_today": {
+            "type": "integer",
+            "format": "int64",
+            "description": "오늘 판매한 가치 합계 (체감 전)"
           },
           "stacks": {
             "type": "array",
