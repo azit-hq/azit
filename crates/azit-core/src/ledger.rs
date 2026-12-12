@@ -20,6 +20,8 @@ pub enum LedgerReason {
     DuelStake,
     /// 낚시 대결 판돈 지급·환불
     DuelPayout,
+    /// 쌀을 뺏어 가는 물고기에게 뺏긴 쌀
+    FishTheft,
 }
 
 /// 거래 내역 한 줄

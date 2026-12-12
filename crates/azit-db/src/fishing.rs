@@ -126,6 +126,8 @@ pub struct CaughtFish {
     pub server_record: bool,
     pub first_catch_bonus: i64,
     pub todays_fish_bonus: i64,
+    /// 쌀을 뺏어 가는 물고기에게 뺏긴 금액 (가치에서 잔액만큼으로 줄인 값)
+    pub stolen: i64,
     /// 채널에 알릴 만한지 (등급이 높거나 서버 기록)
     pub announce: bool,
 }
@@ -363,22 +365,25 @@ pub async fn reel(
         });
     }
 
-    let (capacity, _) = settings.storage(fisher.storage_level);
-    if !has_room(fish_held(conn, user).await?, capacity, 1) {
-        return Err(FishError::StorageFull);
-    }
-    inventory::grant_variant(
-        conn,
-        user,
-        ItemId(cast.species_id),
-        i64::from(cast.length),
-        1,
-        ItemLedgerReason::Catch,
-        cast_id,
-    )
-    .await?;
-
     let species = species_info(conn, SpeciesId(cast.species_id)).await?;
+    // 쌀을 뺏어 가는 물고기는 보관함에 들어가지 않으므로 보관함이 가득 차도 잡힙니다.
+    if !species.species.steals {
+        let (capacity, _) = settings.storage(fisher.storage_level);
+        if !has_room(fish_held(conn, user).await?, capacity, 1) {
+            return Err(FishError::StorageFull);
+        }
+        inventory::grant_variant(
+            conn,
+            user,
+            ItemId(cast.species_id),
+            i64::from(cast.length),
+            1,
+            ItemLedgerReason::Catch,
+            cast_id,
+        )
+        .await?;
+    }
+
     let record = record_dex(conn, user, &species.species, cast.length, now).await?;
     let first_catch_bonus = if record.first_catch {
         fishing::first_catch_bonus(
@@ -398,18 +403,28 @@ pub async fn reel(
 
     finish_cast(conn, cast_id, "caught", now).await?;
     if let Some(duel_id) = cast.duel_id {
-        add_duel_score(conn, duel_id, user, cast.value).await?;
+        if !species.species.steals {
+            add_duel_score(conn, duel_id, user, cast.value).await?;
+        }
         settle_duel_if_done(conn, duel_id, now).await?;
     }
 
     let gift = bottle.as_ref().map_or(0, |b| b.gift);
-    let balance = pay_rewards(
+    let rewarded = pay_rewards(
         conn,
         user,
         &[first_catch_bonus, todays_fish_bonus, gift],
         cast_id,
     )
     .await?;
+    let (stolen, balance) = if species.species.steals {
+        match take_rice(conn, user, cast.value, cast_id).await? {
+            Some((stolen, balance)) => (stolen, Some(balance)),
+            None => (0, rewarded),
+        }
+    } else {
+        (0, rewarded)
+    };
 
     let announce = species.species.grade >= settings.announce_min_grade || record.server_record;
     Ok(Reel {
@@ -423,6 +438,7 @@ pub async fn reel(
             server_record: record.server_record,
             first_catch_bonus,
             todays_fish_bonus,
+            stolen,
             announce,
         }),
         bottle,
@@ -636,7 +652,7 @@ pub(crate) async fn fish_stacks(
     }
     let rows = sqlx::query!(
         r#"SELECT f.item_id, f.grade, f.min_length, f.max_length, f.price_per_cm_milli,
-                  f.weight, f.length_exponent, f.variant_of, f.is_junk,
+                  f.weight, f.length_exponent, f.variant_of, f.is_junk, f.steals,
                   i.name, i.description, s.key AS spot_key, v.variant, v.quantity
            FROM inventories v
            JOIN fish_species f ON f.item_id = v.item_id
@@ -662,6 +678,7 @@ pub(crate) async fn fish_stacks(
                 length_exponent: row.length_exponent,
                 variant_of: row.variant_of,
                 is_junk: row.is_junk,
+                steals: row.steals,
                 name: row.name,
                 description: row.description,
                 spot_key: row.spot_key,
@@ -741,6 +758,24 @@ pub(crate) async fn pay_rewards(
     Ok(Some(balance))
 }
 
+/// 쌀을 뺏어 가는 물고기가 가치만큼 쌀을 가져갑니다. 가져갔으면 금액과 남은 잔액을 돌려줍니다.
+async fn take_rice(
+    conn: &mut PgConnection,
+    user: UserId,
+    amount: i64,
+    ref_id: Uuid,
+) -> Result<Option<(i64, i64)>, FishError> {
+    if amount <= 0 {
+        return Ok(None);
+    }
+    let balance = lock_wallet(conn, user).await?;
+    let Some(entry) = fishing::steal(user, amount, balance) else {
+        return Ok(None);
+    };
+    apply_entry(conn, &entry, ref_id).await?;
+    Ok(Some((-entry.amount, entry.balance_after)))
+}
+
 pub(crate) async fn species_info(
     conn: &mut PgConnection,
     id: SpeciesId,
@@ -748,7 +783,7 @@ pub(crate) async fn species_info(
     let row = sqlx::query_as!(
         SpeciesRow,
         r#"SELECT f.item_id, f.grade, f.min_length, f.max_length, f.price_per_cm_milli,
-                  f.weight, f.length_exponent, f.variant_of, f.is_junk,
+                  f.weight, f.length_exponent, f.variant_of, f.is_junk, f.steals,
                   i.name, i.description, s.key AS spot_key
            FROM fish_species f
            JOIN items i ON i.id = f.item_id
@@ -772,6 +807,7 @@ struct SpeciesRow {
     length_exponent: Option<i32>,
     variant_of: Option<i64>,
     is_junk: bool,
+    steals: bool,
     name: String,
     description: String,
     spot_key: String,
@@ -789,6 +825,7 @@ impl SpeciesRow {
             length_exponent: self.length_exponent.map(u32::try_from).transpose().ok()?,
             variant_of: self.variant_of.map(SpeciesId),
             is_junk: self.is_junk,
+            steals: self.steals,
         };
         Some(SpeciesInfo {
             species,
@@ -898,7 +935,7 @@ async fn spot_species(conn: &mut PgConnection, spot_id: i64) -> Result<Vec<Speci
     let rows = sqlx::query_as!(
         SpeciesRow,
         r#"SELECT f.item_id, f.grade, f.min_length, f.max_length, f.price_per_cm_milli,
-                  f.weight, f.length_exponent, f.variant_of, f.is_junk,
+                  f.weight, f.length_exponent, f.variant_of, f.is_junk, f.steals,
                   i.name, i.description, s.key AS spot_key
            FROM fish_species f
            JOIN items i ON i.id = f.item_id
@@ -919,7 +956,7 @@ async fn all_species(conn: &mut PgConnection) -> Result<Vec<SpeciesInfo>, sqlx::
     let rows = sqlx::query_as!(
         SpeciesRow,
         r#"SELECT f.item_id, f.grade, f.min_length, f.max_length, f.price_per_cm_milli,
-                  f.weight, f.length_exponent, f.variant_of, f.is_junk,
+                  f.weight, f.length_exponent, f.variant_of, f.is_junk, f.steals,
                   i.name, i.description, s.key AS spot_key
            FROM fish_species f
            JOIN items i ON i.id = f.item_id

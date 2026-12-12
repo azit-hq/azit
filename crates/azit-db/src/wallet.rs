@@ -256,6 +256,7 @@ fn reason_str(reason: LedgerReason) -> &'static str {
         LedgerReason::BottleThrow => "bottle_throw",
         LedgerReason::DuelStake => "duel_stake",
         LedgerReason::DuelPayout => "duel_payout",
+        LedgerReason::FishTheft => "fish_theft",
     }
 }
 
@@ -272,6 +273,7 @@ fn parse_reason(s: &str) -> Result<LedgerReason, sqlx::Error> {
         "bottle_throw" => Ok(LedgerReason::BottleThrow),
         "duel_stake" => Ok(LedgerReason::DuelStake),
         "duel_payout" => Ok(LedgerReason::DuelPayout),
+        "fish_theft" => Ok(LedgerReason::FishTheft),
         other => Err(sqlx::Error::Decode(
             format!("unknown ledger reason: {other}").into(),
         )),

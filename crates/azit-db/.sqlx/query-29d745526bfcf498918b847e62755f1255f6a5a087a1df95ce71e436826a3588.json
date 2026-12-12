@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.item_id, f.grade, f.min_length, f.max_length, f.price_per_cm_milli,\n                  f.weight, f.length_exponent, f.variant_of, f.is_junk,\n                  i.name, i.description, s.key AS spot_key\n           FROM fish_species f\n           JOIN items i ON i.id = f.item_id\n           JOIN fishing_spots s ON s.id = f.spot_id\n           WHERE f.item_id = $1",
+  "query": "SELECT f.item_id, f.grade, f.min_length, f.max_length, f.price_per_cm_milli,\n                  f.weight, f.length_exponent, f.variant_of, f.is_junk, f.steals,\n                  i.name, i.description, s.key AS spot_key\n           FROM fish_species f\n           JOIN items i ON i.id = f.item_id\n           JOIN fishing_spots s ON s.id = f.spot_id\n           WHERE f.spot_id = $1 AND i.is_active",
   "describe": {
     "columns": [
       {
@@ -104,6 +104,17 @@
       },
       {
         "ordinal": 9,
+        "name": "steals",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "fish_species",
+            "name": "steals"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "spot_key",
         "type_info": "Text",
         "origin": {
@@ -153,8 +164,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "70e47c323eee41d1f32a9f6cf56b9c23c18448a12b7ba8b02ebf39824a3876df"
+  "hash": "29d745526bfcf498918b847e62755f1255f6a5a087a1df95ce71e436826a3588"
 }

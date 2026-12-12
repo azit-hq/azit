@@ -180,6 +180,53 @@ async fn first_cast_grants_rod_and_catch_fills_dex(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn thief_fish_takes_rice_instead_of_storage(pool: PgPool) {
+    // 1cm당 10, 6cm라 한 마리 가치는 60입니다.
+    let thief = add_species(&pool, "thief", 60, 60).await;
+    sqlx::query("UPDATE fish_species SET steals = TRUE WHERE item_id = $1")
+        .bind(thief.0)
+        .execute(&pool)
+        .await
+        .unwrap();
+    fund(&pool, ALICE, 1).await;
+    let settings = settings();
+
+    let reel = catch_one(&pool, ALICE, utc("2026-12-11T03:00:00Z"), &settings)
+        .await
+        .unwrap();
+    let fish = reel.fish.unwrap();
+    assert_eq!(fish.species.species.id, thief);
+    assert_eq!(fish.stolen, 60);
+    assert_eq!(fish.first_catch_bonus, 0);
+    assert_eq!(reel.balance, Some(40));
+
+    let again = catch_one(&pool, ALICE, utc("2026-12-11T04:00:00Z"), &settings)
+        .await
+        .unwrap();
+    assert_eq!(again.fish.unwrap().stolen, 40);
+    assert_eq!(again.balance, Some(0));
+
+    let broke = catch_one(&pool, ALICE, utc("2026-12-11T05:00:00Z"), &settings)
+        .await
+        .unwrap();
+    assert_eq!(broke.fish.unwrap().stolen, 0);
+    assert_eq!(broke.balance, None);
+
+    let storage = fishing::storage(&pool, ALICE, &settings).await.unwrap();
+    assert_eq!(storage.held, 0);
+    let dex = fishing::dex(&pool, ALICE).await.unwrap();
+    let entry = dex.iter().find(|d| d.species.species.id == thief).unwrap();
+    assert_eq!(entry.mine.unwrap().caught_count, 3);
+    let thefts = count(
+        &pool,
+        "SELECT count(*) FROM ledger WHERE reason = 'fish_theft' AND amount < 0",
+    )
+    .await;
+    assert_eq!(thefts, 2);
+    assert_invariants(&pool).await;
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn reel_before_bite_or_after_window_fails(pool: PgPool) {
     add_species(&pool, "carp", 300, 600).await;
     let settings = settings();
