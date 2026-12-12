@@ -22,6 +22,7 @@ from azit_bot.fishing_api import (
 )
 from azit_bot.fishing_text import (
     GRADE_ACCENTS,
+    angler_header,
     dex_card,
     duel_card,
     format_bps,
@@ -36,6 +37,7 @@ from azit_bot.fishing_text import (
 from azit_bot.ui import ACCENT_DANGER, ACCENT_MUTED
 
 KEY = "k" * 32
+HEADER = "🎣 <@1>님의 낚시 · 강"
 USER = 123456789012345678
 
 
@@ -154,6 +156,11 @@ def test_parse_stack_value(text: str, expected: tuple[int, int] | None) -> None:
     assert parse_stack_value(text) == expected
 
 
+def test_angler_header_mentions_owner_and_spot() -> None:
+    assert angler_header(1, "강") == "🎣 <@1>님의 낚시 · 강"
+    assert angler_header(1, "강", 2) == "🎣 <@1>님의 낚시 · 강 · 낚싯대 +2"
+
+
 def test_reel_card_for_misses() -> None:
     early = Reel(
         sale=sale_status(), outcome="too_early", fish=None, bottle=None, duel_id=None, balance=None
@@ -162,8 +169,8 @@ def test_reel_card_for_misses() -> None:
         sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id=None, balance=None
     )
 
-    early_card = reel_card(early, money, "시우", "강")
-    missed_card = reel_card(missed, money, "시우", "강")
+    early_card = reel_card(early, money, HEADER)
+    missed_card = reel_card(missed, money, HEADER)
 
     assert "너무 일찍" in early_card.title
     assert "놓쳤습니다" in missed_card.title
@@ -193,7 +200,7 @@ def test_reel_card_for_catch() -> None:
         sale=sale_status(), outcome="caught", fish=caught(), bottle=None, duel_id=None, balance=300
     )
 
-    card = reel_card(reel, money, "시우", "강")
+    card = reel_card(reel, money, HEADER)
 
     assert card.title == "🐠 잉어"
     assert card.accent == GRADE_ACCENTS["rare"]
@@ -204,7 +211,8 @@ def test_reel_card_for_catch() -> None:
     assert "보너스 **250톨**" in card.body
     assert "서버 최고 기록" in card.body
     assert "내 최고 기록" not in card.body
-    assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 300톨"
+    assert card.footer == "잔액 300톨"
+    assert card.header == HEADER
     assert "지금 팔면 50톨" in card.body
     assert "넘게 팔아서" not in card.body
     assert not card.large
@@ -220,7 +228,7 @@ def test_reel_card_warns_when_sale_is_diminished() -> None:
         balance=None,
     )
 
-    body = reel_card(reel, money, "시우", "강").body
+    body = reel_card(reel, money, HEADER).body
 
     assert body is not None
     assert "**가치** 1,000톨" in body
@@ -237,7 +245,7 @@ def test_reel_card_is_large_for_high_grades_and_announcements() -> None:
         reel = Reel(
             sale=sale_status(), outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None
         )
-        assert reel_card(reel, money, "시우", "강").large
+        assert reel_card(reel, money, HEADER).large
 
 
 def test_reel_card_for_junk_hides_grade() -> None:
@@ -246,7 +254,7 @@ def test_reel_card_for_junk_hides_grade() -> None:
         sale=sale_status(), outcome="caught", fish=junk, bottle=None, duel_id=None, balance=None
     )
 
-    card = reel_card(reel, money, "시우", "강")
+    card = reel_card(reel, money, HEADER)
 
     assert card.title == "🥾 장화"
     assert card.accent == ACCENT_MUTED
@@ -265,14 +273,14 @@ def test_reel_card_for_thief_shows_stolen_rice() -> None:
         balance=700,
     )
 
-    card = reel_card(reel, money, "시우", "강")
+    card = reel_card(reel, money, HEADER)
 
     assert card.accent == ACCENT_DANGER
     assert card.body is not None
     assert "지갑을 물고 도망갔습니다! **-300톨**" in card.body
     assert "**가치**" not in card.body
     assert "지금 팔면" not in card.body
-    assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 700톨"
+    assert card.footer == "잔액 700톨"
 
     broke = Reel(
         sale=sale_status(),
@@ -282,7 +290,7 @@ def test_reel_card_for_thief_shows_stolen_rice() -> None:
         duel_id=None,
         balance=None,
     )
-    body = reel_card(broke, money, "시우", "강").body
+    body = reel_card(broke, money, HEADER).body
     assert body is not None and "텅 비어" in body
 
 
@@ -297,7 +305,7 @@ def test_reel_card_quotes_bottle_letter() -> None:
         balance=None,
     )
 
-    card = reel_card(reel, money, "시우", "강")
+    card = reel_card(reel, money, HEADER)
 
     assert card.body is not None
     assert "<@42>님이 띄운 병 편지" in card.body

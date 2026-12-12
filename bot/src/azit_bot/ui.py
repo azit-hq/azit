@@ -10,6 +10,7 @@ ACCENT_GOLD = discord.Colour(0xF1C40F)
 ACCENT_WATER = discord.Colour(0x3498DB)
 ACCENT_MUTED = discord.Colour(0x99AAB5)
 NOT_YOURS_MESSAGE = "다른 사람의 화면입니다."
+AVATAR_SIZE = 128
 BUSY_MESSAGE = "앞의 조작을 처리하는 중입니다. 잠시 뒤 다시 눌러 주세요."
 
 
@@ -23,6 +24,9 @@ class Card:
     footer: str | None = None
     # 희귀 물고기처럼 눈에 띄어야 하는 카드는 제목을 크게 씁니다.
     large: bool = False
+    # 여럿이 같은 채널에서 쓸 때 누구 화면인지 보이도록 제목 위에 붙는 줄과 프로필 사진
+    header: str | None = None
+    thumbnail: str | None = None
 
 
 class OwnedLayoutView(discord.ui.LayoutView):
@@ -55,7 +59,14 @@ def container(card: Card, *extra: discord.ui.Item) -> discord.ui.Container:
     """카드를 Components V2 컨테이너로 만듭니다. `extra`는 꼬리말 앞에 붙습니다."""
     box: discord.ui.Container = discord.ui.Container(accent_colour=card.accent)
     heading = "##" if card.large else "###"
-    box.add_item(discord.ui.TextDisplay(f"{heading} {card.title}"))
+    top = [discord.ui.TextDisplay(f"{heading} {card.title}")]
+    if card.header:
+        top.insert(0, discord.ui.TextDisplay(card.header))
+    if card.thumbnail:
+        box.add_item(discord.ui.Section(*top, accessory=discord.ui.Thumbnail(card.thumbnail)))
+    else:
+        for item in top:
+            box.add_item(item)
     if card.body:
         box.add_item(discord.ui.TextDisplay(card.body))
     for item in extra:
@@ -71,6 +82,10 @@ def card_view(card: Card) -> discord.ui.LayoutView:
     view = discord.ui.LayoutView(timeout=None)
     view.add_item(container(card))
     return view
+
+
+def avatar_url(user: discord.abc.User) -> str:
+    return user.display_avatar.with_size(AVATAR_SIZE).url
 
 
 async def send_card(

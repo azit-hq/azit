@@ -55,3 +55,21 @@ async def test_owned_view_turns_others_away_privately() -> None:
 
     assert not await OwnedLayoutView(1).interaction_check(other)  # type: ignore[arg-type]
     other.response.send_message.assert_awaited_once_with(NOT_YOURS_MESSAGE, ephemeral=True)
+
+
+async def test_container_puts_header_and_title_beside_thumbnail() -> None:
+    box = container(
+        Card("제목", "본문", header="🎣 <@1>님의 낚시", thumbnail="https://example.com/a.png")
+    )
+
+    section = box.children[0]
+    assert isinstance(section, discord.ui.Section)
+    assert [item.content for item in section.children] == ["🎣 <@1>님의 낚시", "### 제목"]
+    assert isinstance(section.accessory, discord.ui.Thumbnail)
+    assert texts(box) == ["본문"]
+
+
+async def test_container_without_thumbnail_keeps_header_on_top() -> None:
+    box = container(Card("제목", header="머리"))
+
+    assert texts(box) == ["머리", "### 제목"]

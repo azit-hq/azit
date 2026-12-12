@@ -30,7 +30,12 @@ from azit_bot.fishing_views import (
 )
 from azit_bot.ui import ACCENT_SUCCESS, ACCENT_WATER, BUSY_MESSAGE
 
-ANGLER = SimpleNamespace(id=1, display_name="시우")
+AVATAR = "https://cdn.example.com/avatar.png"
+ANGLER = SimpleNamespace(
+    id=1,
+    display_name="시우",
+    display_avatar=SimpleNamespace(with_size=lambda size: SimpleNamespace(url=AVATAR)),
+)
 
 
 def cog() -> SimpleNamespace:
@@ -104,6 +109,20 @@ async def test_cast_view_turns_button_green_on_bite() -> None:
     assert after.label == "챔질!"
     assert accent(view) == ACCENT_SUCCESS
     view.message.edit.assert_awaited_once_with(view=view)  # type: ignore[attr-defined]
+
+
+async def test_fishing_cards_show_whose_line_it_is() -> None:
+    cast_view = CastView(cog(), ANGLER, cast(), None)  # type: ignore[arg-type]
+    result_view = ResultView(cog(), ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+
+    for view in (cast_view, result_view):
+        box = view.children[0]
+        assert isinstance(box, discord.ui.Container)
+        section = box.children[0]
+        assert isinstance(section, discord.ui.Section)
+        assert section.children[0].content.startswith("🎣 <@1>님의 낚시 · 강")
+        assert isinstance(section.accessory, discord.ui.Thumbnail)
+        assert section.accessory.media.url == AVATAR
 
 
 async def test_result_view_offers_sell_and_aquarium_for_a_catch() -> None:

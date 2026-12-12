@@ -112,27 +112,38 @@ def parse_stack_value(text: str) -> tuple[int, int] | None:
     return int(match.group(1)), int(match.group(2))
 
 
-def reel_card(reel: Reel, money: Money, angler: str, spot: str) -> Card:
-    """챔질 결과 카드를 만듭니다."""
+def angler_header(user_id: int | str, spot: str, rod_level: int | None = None) -> str:
+    """낚시 카드 맨 위에 붙는 주인 줄입니다. 멘션이지만 알림은 보내지 않습니다.
+
+    (예: 🎣 <@1>님의 낚시 · 강 · 낚싯대 +2)
+    """
+    text = f"🎣 <@{user_id}>님의 낚시 · {spot}"
+    if rod_level is not None:
+        text += f" · 낚싯대 +{rod_level}"
+    return text
+
+
+def reel_card(reel: Reel, money: Money, header: str, thumbnail: str | None = None) -> Card:
+    """챔질 결과 카드를 만듭니다. `header`는 누구 낚시인지 보여 주는 맨 윗줄입니다."""
     if reel.outcome == "too_early":
         return Card(
             "💨 너무 일찍 들어 올렸습니다",
             "찌가 움직이기도 전에 낚싯대를 들어서 물고기가 달아났습니다.",
             ACCENT_DANGER,
-            f"{angler}님의 낚시 · {spot}",
+            header=header,
+            thumbnail=thumbnail,
         )
     if reel.outcome == "missed" or reel.fish is None:
         return Card(
             "🫧 놓쳤습니다...",
             "입질이 오면 바로 챔질해 보세요.",
             ACCENT_DANGER,
-            f"{angler}님의 낚시 · {spot}",
+            header=header,
+            thumbnail=thumbnail,
         )
     fish = reel.fish
     junk = fish.species.is_junk
-    footer = f"{angler}님이 {spot}에서 낚았습니다"
-    if reel.balance is not None:
-        footer += f" · 잔액 {money(reel.balance)}"
+    footer = None if reel.balance is None else f"잔액 {money(reel.balance)}"
     if fish.species.steals:
         accent = ACCENT_DANGER
     elif junk:
@@ -145,6 +156,8 @@ def reel_card(reel: Reel, money: Money, angler: str, spot: str) -> Card:
         accent,
         footer,
         large=fish.announce or (not junk and fish.species.grade in LARGE_GRADES),
+        header=header,
+        thumbnail=thumbnail,
     )
 
 
