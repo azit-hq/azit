@@ -2015,6 +2015,7 @@
           "server_record",
           "first_catch_bonus",
           "todays_fish_bonus",
+          "stolen",
           "announce"
         ],
         "properties": {
@@ -2042,6 +2043,11 @@
           },
           "species": {
             "$ref": "#/components/schemas/SpeciesView"
+          },
+          "stolen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "쌀을 뺏어 가는 물고기에게 뺏긴 금액"
           },
           "todays_fish_bonus": {
             "type": "integer",
@@ -2667,7 +2673,8 @@
           "fishing_upgrade",
           "bottle_throw",
           "duel_stake",
-          "duel_payout"
+          "duel_payout",
+          "fish_theft"
         ]
       },
       "ReelResponse": {
@@ -2836,7 +2843,8 @@
           "min_length",
           "max_length",
           "is_variant",
-          "is_junk"
+          "is_junk",
+          "steals"
         ],
         "properties": {
           "description": {
@@ -2872,6 +2880,10 @@
           "spot": {
             "type": "string",
             "description": "낚시터 key"
+          },
+          "steals": {
+            "type": "boolean",
+            "description": "잡으면 보관함에 들어가지 않고 가치만큼 쌀을 뺏어 가는지"
           }
         }
       },

@@ -39,6 +39,8 @@ pub struct SpeciesView {
     pub max_length: i32,
     pub is_variant: bool,
     pub is_junk: bool,
+    /// 잡으면 보관함에 들어가지 않고 가치만큼 쌀을 뺏어 가는지
+    pub steals: bool,
 }
 
 /// 낚싯대 던지기 요청
@@ -91,6 +93,8 @@ pub struct CaughtView {
     pub server_record: bool,
     pub first_catch_bonus: i64,
     pub todays_fish_bonus: i64,
+    /// 쌀을 뺏어 가는 물고기에게 뺏긴 금액
+    pub stolen: i64,
     /// 채널에 알릴 만한지
     pub announce: bool,
 }
@@ -943,6 +947,7 @@ fn species_view(info: SpeciesInfo) -> SpeciesView {
         max_length: info.species.max_length,
         is_variant: info.species.variant_of.is_some(),
         is_junk: info.species.is_junk,
+        steals: info.species.steals,
     }
 }
 
@@ -956,6 +961,7 @@ fn caught_view(fish: CaughtFish) -> CaughtView {
         server_record: fish.server_record,
         first_catch_bonus: fish.first_catch_bonus,
         todays_fish_bonus: fish.todays_fish_bonus,
+        stolen: fish.stolen,
         announce: fish.announce,
     }
 }

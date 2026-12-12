@@ -79,6 +79,8 @@ pub struct Species {
     pub variant_of: Option<SpeciesId>,
     /// 쓰레기(꽝)인지
     pub is_junk: bool,
+    /// 잡으면 보관함에 들어가지 않고 가치만큼 쌀을 뺏어 가는지
+    pub steals: bool,
 }
 
 impl Species {
@@ -317,13 +319,13 @@ pub fn fish_value(species: &Species, length: i32, price_scale_bps: u32) -> Optio
     i64::try_from(value).ok()
 }
 
-/// 처음 잡은 어종의 보너스를 구합니다. 쓰레기는 보너스가 없습니다.
+/// 처음 잡은 어종의 보너스를 구합니다. 쓰레기와 쌀을 뺏어 가는 물고기는 보너스가 없습니다.
 pub fn first_catch_bonus(
     species: &Species,
     grade_values: &[i64; GRADE_COUNT],
     multiplier: i64,
 ) -> i64 {
-    if species.is_junk {
+    if species.is_junk || species.steals {
         return 0;
     }
     grade_values[species.grade.index()]
@@ -331,11 +333,11 @@ pub fn first_catch_bonus(
         .max(0)
 }
 
-/// 오늘의 물고기가 될 수 있는 어종을 고릅니다. (일반~희귀, 변종·쓰레기 제외)
+/// 오늘의 물고기가 될 수 있는 어종을 고릅니다. (일반~희귀, 변종·쓰레기·뺏어 가는 물고기 제외)
 pub fn todays_fish_candidates(species: &[Species]) -> Vec<SpeciesId> {
     let mut ids: Vec<SpeciesId> = species
         .iter()
-        .filter(|s| s.variant_of.is_none() && !s.is_junk && s.grade <= Grade::Rare)
+        .filter(|s| s.variant_of.is_none() && !s.is_junk && !s.steals && s.grade <= Grade::Rare)
         .map(|s| s.id)
         .collect();
     ids.sort();
@@ -395,6 +397,23 @@ pub fn reward(
         balance_after,
         reason: LedgerReason::FishingReward,
     }))
+}
+
+/// 쌀을 뺏어 가는 물고기가 가져갈 거래 내역 항목을 만듭니다.
+///
+/// 잔액보다 많이 뺏지 않으므로 잔액이 0 아래로 내려가지 않습니다. 뺏을 금액이 없으면 항목이
+/// 없습니다.
+pub fn steal(user_id: UserId, amount: i64, balance: i64) -> Option<LedgerEntry> {
+    let taken = amount.min(balance);
+    if taken <= 0 {
+        return None;
+    }
+    Some(LedgerEntry {
+        user_id,
+        amount: -taken,
+        balance_after: balance - taken,
+        reason: LedgerReason::FishTheft,
+    })
 }
 
 /// 길이 분포 계산에 쓰는 난수 단계 수
@@ -515,6 +534,7 @@ mod tests {
             length_exponent: None,
             variant_of: None,
             is_junk: false,
+            steals: false,
         }
     }
 
@@ -670,6 +690,11 @@ mod tests {
             ..fish
         };
         assert_eq!(first_catch_bonus(&junk, &GRADE_VALUES, 5), 0);
+        let thief = Species {
+            steals: true,
+            ..fish
+        };
+        assert_eq!(first_catch_bonus(&thief, &GRADE_VALUES, 5), 0);
     }
 
     #[test]
@@ -748,6 +773,10 @@ mod tests {
                 ..species(4, Grade::Uncommon)
             },
             species(5, Grade::Rare),
+            Species {
+                steals: true,
+                ..species(6, Grade::Common)
+            },
         ];
         assert_eq!(
             todays_fish_candidates(&pool),
@@ -766,5 +795,20 @@ mod tests {
             reward(ALICE, 1, i64::MAX),
             Err(RewardError::BalanceOverflow)
         );
+    }
+
+    #[test]
+    fn steal_takes_at_most_the_balance() {
+        let entry = steal(ALICE, 300, 1_000).unwrap();
+        assert_eq!(entry.amount, -300);
+        assert_eq!(entry.balance_after, 700);
+        assert_eq!(entry.reason, LedgerReason::FishTheft);
+
+        let entry = steal(ALICE, 300, 120).unwrap();
+        assert_eq!(entry.amount, -120);
+        assert_eq!(entry.balance_after, 0);
+
+        assert_eq!(steal(ALICE, 300, 0), None);
+        assert_eq!(steal(ALICE, 0, 500), None);
     }
 }
