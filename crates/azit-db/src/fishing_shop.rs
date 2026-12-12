@@ -89,7 +89,7 @@ pub async fn sell(
     settings: &FishingSettings,
 ) -> Result<SaleResult, FishError> {
     lock_fisher(conn, user).await?;
-    let stacks = fish_stacks(conn, user, true).await?;
+    let stacks = fish_stacks(conn, user, true, settings.catch.price_scale_bps).await?;
     let picked: Vec<(&FishStack, i64)> = match target {
         SellTarget::All => stacks.iter().map(|s| (s, s.quantity)).collect(),
         SellTarget::Stack {

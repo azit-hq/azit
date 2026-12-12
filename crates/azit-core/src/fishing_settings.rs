@@ -17,6 +17,8 @@ pub const FISHING_ROD_RARE_BONUS_BPS: &str = "fishing.rod_rare_bonus_bps";
 /// 원본이 잡혔을 때 변종으로 바뀔 확률 (bps)
 pub const FISHING_VARIANT_BPS: &str = "fishing.variant_bps";
 pub const FISHING_LENGTH_EXPONENT: &str = "fishing.length_exponent";
+/// 모든 물고기 가치에 곱하는 배율 (bps, 10000 = 1배)
+pub const FISHING_PRICE_SCALE_BPS: &str = "fishing.price_scale_bps";
 pub const FISHING_WAIT_MIN_MS: &str = "fishing.wait_min_ms";
 pub const FISHING_WAIT_MAX_MS: &str = "fishing.wait_max_ms";
 pub const FISHING_WINDOW_MS: &str = "fishing.window_ms";
@@ -170,6 +172,9 @@ impl FishingSettings {
             FISHING_VARIANT_BPS => catch.variant_bps = parse(FISHING_VARIANT_BPS, value)?,
             FISHING_LENGTH_EXPONENT => {
                 catch.length_exponent = parse(FISHING_LENGTH_EXPONENT, value)?;
+            }
+            FISHING_PRICE_SCALE_BPS => {
+                catch.price_scale_bps = parse(FISHING_PRICE_SCALE_BPS, value)?;
             }
             FISHING_WAIT_MIN_MS => timing.wait_min_ms = parse(FISHING_WAIT_MIN_MS, value)?,
             FISHING_WAIT_MAX_MS => timing.wait_max_ms = parse(FISHING_WAIT_MAX_MS, value)?,
@@ -355,6 +360,7 @@ mod tests {
         let settings = FishingSettings::from_entries([
             (FISHING_GRADE_WEIGHTS, "1, 2, 3, 4, 5, 6"),
             (FISHING_WINDOW_MS, "1500"),
+            (FISHING_PRICE_SCALE_BPS, "500"),
             (FISHING_STORAGE_CAPACITIES, "10,20"),
             (FISHING_STORAGE_COSTS, "100"),
             (FISHING_STORAGE_NAMES, "통, 큰 통"),
@@ -364,6 +370,7 @@ mod tests {
         .unwrap();
         assert_eq!(settings.catch.grade_weights, [1, 2, 3, 4, 5, 6]);
         assert_eq!(settings.timing.window_ms, 1_500);
+        assert_eq!(settings.catch.price_scale_bps, 500);
         assert_eq!(settings.storage(0), (10, "통"));
         assert_eq!(settings.storage(9), (20, "큰 통"));
         assert_eq!(settings.announce_min_grade, Grade::Epic);

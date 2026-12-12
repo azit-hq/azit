@@ -16,6 +16,7 @@ pub const DEFAULT_CATCH_RULES: CatchRules = CatchRules {
     rod_rare_bonus_bps: 500,
     variant_bps: 100,
     length_exponent: 2,
+    price_scale_bps: 10_000,
 };
 
 /// 판 시간 기본값
@@ -123,6 +124,8 @@ pub struct CatchRules {
     pub variant_bps: u32,
     /// 공통 길이 분포 지수. 클수록 큰 개체가 드뭅니다.
     pub length_exponent: u32,
+    /// 모든 물고기 가치에 곱하는 배율 (bps, 10000 = 1배)
+    pub price_scale_bps: u32,
 }
 
 impl CatchRules {
@@ -264,7 +267,8 @@ pub fn draw_catch(
     }
     let exponent = species.length_exponent.unwrap_or(rules.length_exponent);
     let length = draw_length(species.min_length, species.max_length, exponent, rng);
-    let value = fish_value(&species, length).ok_or(FishingError::ValueOverflow)?;
+    let value =
+        fish_value(&species, length, rules.price_scale_bps).ok_or(FishingError::ValueOverflow)?;
     Ok(Catch {
         species: species.id,
         grade: species.grade,
@@ -319,16 +323,17 @@ pub fn judge_reel(timing: &CastTiming, now: DateTime<Utc>) -> ReelOutcome {
 
 /// 어종과 길이로 판매 가치를 구합니다. (소수점 아래는 버립니다)
 ///
-/// 가치 = cm당 가격 × 길이(cm) × (1 + t), t는 길이 범위 안의 위치(0~1)입니다.
-pub fn fish_value(species: &Species, length: i32) -> Option<i64> {
+/// 가치 = cm당 가격 × 길이(cm) × (1 + t) × 배율, t는 길이 범위 안의 위치(0~1)입니다.
+pub fn fish_value(species: &Species, length: i32, price_scale_bps: u32) -> Option<i64> {
     let span = i128::from(species.max_length) - i128::from(species.min_length);
     let length = i128::from(length);
-    let price = i128::from(species.price_per_cm_milli);
+    let price = i128::from(species.price_per_cm_milli) * i128::from(price_scale_bps);
+    let unit = 10_000 * i128::from(BPS_SCALE);
     let value = if span <= 0 {
-        price * length / 10_000
+        price * length / unit
     } else {
         let offset = (length - i128::from(species.min_length)).clamp(0, span);
-        price * length * (span + offset) / (10_000 * span)
+        price * length * (span + offset) / (unit * span)
     };
     i64::try_from(value).ok()
 }
@@ -676,14 +681,23 @@ mod tests {
     fn value_doubles_per_cm_at_max_length() {
         let fish = species(1, Grade::Common);
         // 1톨/cm: 10cm(최소) = 10톨, 50cm(최대) = 50 × 2 = 100톨
-        assert_eq!(fish_value(&fish, 100), Some(10));
-        assert_eq!(fish_value(&fish, 500), Some(100));
-        assert_eq!(fish_value(&fish, 300), Some(45));
+        assert_eq!(fish_value(&fish, 100, 10_000), Some(10));
+        assert_eq!(fish_value(&fish, 500, 10_000), Some(100));
+        assert_eq!(fish_value(&fish, 300, 10_000), Some(45));
         let fixed = Species {
             max_length: 100,
             ..fish
         };
-        assert_eq!(fish_value(&fixed, 100), Some(10));
+        assert_eq!(fish_value(&fixed, 100, 10_000), Some(10));
+    }
+
+    #[test]
+    fn price_scale_multiplies_value() {
+        let fish = species(1, Grade::Common);
+        assert_eq!(fish_value(&fish, 500, 5_000), Some(50));
+        assert_eq!(fish_value(&fish, 300, 5_000), Some(22));
+        assert_eq!(fish_value(&fish, 500, 20_000), Some(200));
+        assert_eq!(fish_value(&fish, 500, 0), Some(0));
     }
 
     #[test]
