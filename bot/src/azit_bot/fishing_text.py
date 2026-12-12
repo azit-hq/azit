@@ -131,10 +131,16 @@ def reel_card(reel: Reel, money: Money, angler: str, spot: str) -> Card:
     footer = f"{angler}님이 {spot}에서 낚았습니다"
     if reel.balance is not None:
         footer += f" · 잔액 {money(reel.balance)}"
+    if fish.species.steals:
+        accent = ACCENT_DANGER
+    elif junk:
+        accent = ACCENT_MUTED
+    else:
+        accent = GRADE_ACCENTS[fish.species.grade]
     return Card(
         f"{fish_emoji(fish)} {fish_name(fish)}",
         catch_body(reel, fish, money),
-        ACCENT_MUTED if junk else GRADE_ACCENTS[fish.species.grade],
+        accent,
         footer,
         large=fish.announce or (not junk and fish.species.grade in LARGE_GRADES),
     )
@@ -145,11 +151,18 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
     parts: list[str] = []
     if fish.species.description:
         parts.append("\n".join(f"> {line}" for line in fish.species.description.splitlines()))
-    stats = f"**길이** {format_length(fish.length)}　**가치** {money(fish.value)}"
+    stats = f"**길이** {format_length(fish.length)}"
+    if not fish.species.steals:
+        stats += f"　**가치** {money(fish.value)}"
     if not fish.species.is_junk:
         stats += f"　**등급** {GRADE_LABELS[fish.species.grade]}"
     parts.append(stats)
     news: list[str] = []
+    if fish.species.steals:
+        if fish.stolen > 0:
+            news.append(f"💸 지갑을 물고 도망갔습니다! **-{money(fish.stolen)}**")
+        else:
+            news.append("💸 지갑을 물고 도망가려 했지만 지갑이 텅 비어 있었습니다.")
     if fish.first_catch:
         news.append(f"📖 처음 잡은 어종입니다! 보너스 **{money(fish.first_catch_bonus)}**")
     if fish.server_record:
