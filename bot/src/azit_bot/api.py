@@ -165,10 +165,19 @@ class AzitClient:
     async def wallet(self, user_id: int) -> Wallet:
         return await self.request(Wallet, "GET", "/v1/me/wallet", user_id)
 
-    async def ledger(self, user_id: int, limit: int | None = None) -> LedgerPage:
-        """`limit`이 없으면 API 운영 설정의 기본 개수만큼 가져옵니다."""
-        params = None if limit is None else {"limit": limit}
-        return await self.request(LedgerPage, "GET", "/v1/me/ledger", user_id, params=params)
+    async def ledger(
+        self, user_id: int, limit: int | None = None, before: int | None = None
+    ) -> LedgerPage:
+        """`limit`이 없으면 API 운영 설정의 기본 개수만큼 가져옵니다. `before`는 이전 쪽의
+        `next_before`입니다."""
+        params: dict[str, int] = {}
+        if limit is not None:
+            params["limit"] = limit
+        if before is not None:
+            params["before"] = before
+        return await self.request(
+            LedgerPage, "GET", "/v1/me/ledger", user_id, params=params or None
+        )
 
     async def inventory(self, user_id: int) -> Inventory:
         return await self.request(Inventory, "GET", "/v1/me/inventory", user_id)

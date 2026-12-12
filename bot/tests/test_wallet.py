@@ -65,5 +65,8 @@ async def test_ledger_without_count_uses_api_default() -> None:
     api = AzitClient("http://api", "k" * 32, transport=httpx.MockTransport(handler))
     await api.ledger(1)
     await api.ledger(1, 5)
+    await api.ledger(1, before=42)
     assert "limit" not in seen[0].url.params
     assert seen[1].url.params["limit"] == "5"
+    assert seen[2].url.params["before"] == "42"
+    assert "limit" not in seen[2].url.params
