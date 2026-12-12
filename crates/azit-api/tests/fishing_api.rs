@@ -224,6 +224,60 @@ async fn catch_sell_and_dex_flow(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn rule_sale_sells_what_the_plan_showed(pool: PgPool) {
+    let app = app(pool).await;
+    for n in 1..=3 {
+        let reel = catch_one(&app, ALICE, n).await;
+        assert_eq!(reel.body["outcome"], "caught", "{}", reel.body);
+    }
+    let rule = json!({ "grades": ["common"], "keep_best": true });
+
+    let plan = send(
+        &app,
+        "POST",
+        "/v1/fishing/sell/plan",
+        ALICE,
+        None,
+        rule.clone(),
+    )
+    .await;
+    assert_eq!(plan.status, StatusCode::OK, "{}", plan.body);
+    assert_eq!(plan.body["count"], 2);
+    assert_eq!(plan.body["protected"], 1);
+    assert_eq!(plan.body["grades"][0]["grade"], "common");
+    assert_eq!(plan.body["grades"][0]["included"], true);
+    let token = plan.body["token"].as_str().unwrap().to_owned();
+
+    let stale = send(
+        &app,
+        "POST",
+        "/v1/fishing/sell",
+        ALICE,
+        Some("rule-0"),
+        json!({ "kind": "rule", "rule": rule, "token": "0000000000000000" }),
+    )
+    .await;
+    assert_eq!(stale.status, StatusCode::CONFLICT);
+    assert_eq!(code(&stale), "STALE_SALE");
+
+    let sell = send(
+        &app,
+        "POST",
+        "/v1/fishing/sell",
+        ALICE,
+        Some("rule-1"),
+        json!({ "kind": "rule", "rule": rule, "token": token }),
+    )
+    .await;
+    assert_eq!(sell.status, StatusCode::OK, "{}", sell.body);
+    assert_eq!(sell.body["sold"], 2);
+    assert_eq!(sell.body["payout"], plan.body["payout"]);
+
+    let storage = send(&app, "GET", "/v1/fishing/storage", ALICE, None, Value::Null).await;
+    assert_eq!(storage.body["held"], 1);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn reel_rejects_someone_elses_cast(pool: PgPool) {
     let app = app(pool).await;
     let cast = send(

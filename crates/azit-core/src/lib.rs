@@ -2,6 +2,7 @@ pub mod checkin;
 pub mod coinflip;
 pub mod fishing;
 pub mod fishing_economy;
+pub mod fishing_sale;
 pub mod fishing_settings;
 pub mod fishing_social;
 #[cfg(any(test, feature = "fixtures"))]

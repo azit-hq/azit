@@ -39,6 +39,7 @@ pub fn internal_router(state: AppState) -> Router {
         )
         .route("/v1/fishing/sell", post(fishing::sell))
         .route("/v1/fishing/sell/preview", post(fishing::preview_sell))
+        .route("/v1/fishing/sell/plan", post(fishing::plan_sale))
         .route("/v1/fishing/rod/enhance", post(fishing::enhance_rod))
         .route(
             "/v1/fishing/aquarium",

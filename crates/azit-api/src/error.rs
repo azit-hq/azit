@@ -247,6 +247,11 @@ impl From<FishError> for ApiError {
             FishError::FishNotFound => {
                 Self::new(unprocessable, "FISH_NOT_FOUND", "해당 물고기가 없습니다.")
             }
+            FishError::StaleSale => Self::new(
+                conflict,
+                "STALE_SALE",
+                "보관함이 바뀌어서 금액을 다시 계산했어요. 확인하고 다시 눌러 주세요.",
+            ),
             FishError::AquariumFull => {
                 Self::new(unprocessable, "AQUARIUM_FULL", "수족관이 가득 찼습니다.")
             }

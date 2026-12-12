@@ -1009,6 +1009,63 @@
         ]
       }
     },
+    "/v1/fishing/sell/plan": {
+      "post": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "기준을 지금 보관함에 적용해 무엇을 얼마에 파는지 봅니다. 돈은 움직이지 않습니다.",
+        "operationId": "plan_sale",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaleRuleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalePlanResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/fishing/sell/preview": {
       "post": {
         "tags": [
@@ -3074,6 +3131,34 @@
           }
         }
       },
+      "SaleGradeView": {
+        "type": "object",
+        "description": "판매 계획의 등급 한 줄",
+        "required": [
+          "grade",
+          "included",
+          "count",
+          "raw"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "included": {
+            "type": "boolean",
+            "description": "규칙에 들어 있는 등급인지"
+          },
+          "raw": {
+            "type": "integer",
+            "format": "int64",
+            "description": "체감 전 가치 합계"
+          }
+        }
+      },
       "SalePartView": {
         "type": "object",
         "description": "판매 가치 중 한 체감 구간에 들어간 몫",
@@ -3092,6 +3177,89 @@
             "type": "integer",
             "format": "int64",
             "description": "이 구간에 들어간 가치 (체감 전)"
+          }
+        }
+      },
+      "SalePlanResponse": {
+        "type": "object",
+        "description": "판매 계획 응답",
+        "required": [
+          "grades",
+          "protected",
+          "count",
+          "raw",
+          "payout",
+          "parts",
+          "sale",
+          "token"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleGradeView"
+            },
+            "description": "보관함에 있는 등급별 묶음 (그 등급을 넣으면 팔릴 수와 가치)"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePartView"
+            }
+          },
+          "payout": {
+            "type": "integer",
+            "format": "int64",
+            "description": "지금 팔면 받는 금액"
+          },
+          "protected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "기준에는 맞지만 어종별 제일 긴 1마리라서 남기는 수"
+          },
+          "raw": {
+            "type": "integer",
+            "format": "int64",
+            "description": "체감 전 가치 합계"
+          },
+          "sale": {
+            "$ref": "#/components/schemas/SaleStatusView"
+          },
+          "token": {
+            "type": "string",
+            "description": "판매 요청에 그대로 넣는 표식. 그사이 보관함이 바뀌면 판매가 거절됩니다."
+          }
+        }
+      },
+      "SaleRuleBody": {
+        "type": "object",
+        "description": "기준으로 한 번에 파는 규칙",
+        "required": [
+          "grades"
+        ],
+        "properties": {
+          "grades": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "팔 등급 (예: `[\"common\", \"uncommon\"]`)"
+          },
+          "keep_best": {
+            "type": "boolean",
+            "description": "어종마다 제일 긴 1마리는 남기는지"
+          },
+          "max_value": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "한 마리 가치가 이 값 이하인 것만"
           }
         }
       },
@@ -3235,6 +3403,30 @@
                 "enum": [
                   "all"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "판매 계획에서 본 그대로 기준에 맞는 물고기 전부",
+            "required": [
+              "rule",
+              "token",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rule"
+                ]
+              },
+              "rule": {
+                "$ref": "#/components/schemas/SaleRuleBody"
+              },
+              "token": {
+                "type": "string",
+                "description": "판매 계획 응답의 `token`"
               }
             }
           },

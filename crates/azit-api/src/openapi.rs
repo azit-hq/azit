@@ -25,6 +25,7 @@ use crate::routes::{fishing, fishing_social, game, inventory, platform, wallet};
         fishing::upgrade_storage,
         fishing::sell,
         fishing::preview_sell,
+        fishing::plan_sale,
         fishing::enhance_rod,
         fishing::get_aquarium,
         fishing::put_in_aquarium,
