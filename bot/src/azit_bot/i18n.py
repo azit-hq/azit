@@ -26,6 +26,8 @@ KOREAN: dict[str, str] = {
     "tails": "뒤",
     "bet": "금액",
     "Amount, percent (30%) or all-in": "금액, 백분율(30%) 또는 올인",
+    "help": "도움말",
+    "Show how to use the bot": "봇 사용법과 확률 정보를 봅니다",
     "inventory": "인벤토리",
     "Show your items": "내가 가진 아이템을 확인합니다",
     "fishing": "낚시",

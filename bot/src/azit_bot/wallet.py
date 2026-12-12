@@ -1,9 +1,12 @@
+import logging
+
 import discord
 from discord import app_commands
 from discord.ext import commands
 
-from azit_bot.api import ApiError, AzitClient, CheckinResult, LedgerItem
+from azit_bot.api import ApiError, AzitClient, CheckinOdds, CheckinResult, LedgerItem
 from azit_bot.currency import Currency
+from azit_bot.odds_text import checkin_odds_line
 from azit_bot.ui import ACCENT_GOLD, ACCENT_SUCCESS, Card, send_card, send_error
 
 # Discord 정수 옵션의 최댓값(2^53 - 1)입니다. 넘으면 명령어 등록이 400으로 실패합니다.
@@ -13,6 +16,7 @@ MAX_TRANSFER_AMOUNT = DISCORD_MAX_INT
 MAX_LEDGER_COUNT = 25
 
 _ = app_commands.locale_str
+log = logging.getLogger(__name__)
 
 
 class Wallet(commands.Cog):
@@ -51,7 +55,9 @@ class Wallet(commands.Cog):
         except ApiError as err:
             await _reply_error(interaction, err)
             return
-        await send_card(interaction, self.format_checkin(result))
+        await send_card(
+            interaction, self.format_checkin(result, await self.checkin_odds(interaction))
+        )
 
     @app_commands.command(name=_("transfer"), description=_("Send money to another member"))
     @app_commands.describe(user=_("Member to receive the money"), amount=_("Amount to send"))
@@ -107,10 +113,20 @@ class Wallet(commands.Cog):
             ),
         )
 
-    def format_checkin(self, result: CheckinResult) -> Card:
+    async def checkin_odds(self, interaction: discord.Interaction) -> CheckinOdds | None:
+        """출석 카드 꼬리말에 붙일 보상 범위입니다. 못 받아 오면 빼고 보여 줍니다."""
+        try:
+            return (await self.api.odds(interaction.user.id)).checkin
+        except ApiError as err:
+            log.warning("failed to load checkin odds: %s", err.code)
+            return None
+
+    def format_checkin(self, result: CheckinResult, odds: CheckinOdds | None = None) -> Card:
         """출석 결과를 표시합니다."""
         reward = self.format_amount(result.reward)
         balance = f"잔액 {self.format_amount(result.balance)}"
+        if odds is not None:
+            balance += f" · {checkin_odds_line(odds, self.format_amount)}"
         if result.bonus:
             return Card(
                 "🎉 보너스 당첨!", f"출석 보상으로 **{reward}**을 받았습니다.", ACCENT_GOLD, balance

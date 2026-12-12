@@ -16,7 +16,6 @@ from azit_bot.fishing_api import (
     Species,
     Spot,
     Stack,
-    Storage,
     Upgrade,
 )
 from azit_bot.ui import (
@@ -71,8 +70,6 @@ DUEL_ACCENTS = {
     "expired": ACCENT_MUTED,
 }
 RANK_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
-# 카드 본문 길이 한도(4000자)를 넘지 않도록 목록은 이만큼만 보여 줍니다.
-LIST_LIMIT = 25
 DEX_PAGE_SIZE = 10
 # 이 등급부터는 결과 카드를 크게 보여 줍니다.
 LARGE_GRADES = frozenset({"epic", "legendary", "mythic"})
@@ -156,6 +153,10 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
         stats += f"　**가치** {money(fish.value)}"
     if not fish.species.is_junk:
         stats += f"　**등급** {GRADE_LABELS[fish.species.grade]}"
+    if not fish.species.steals and fish.value > 0:
+        stats += f"\n💰 **지금 팔면 {money(fish.sale_value)}**"
+        if fish.sale_value < fish.value:
+            stats += "\n-# 오늘 많이 팔아서 가치보다 적게 받습니다. 내일이면 제값을 받아요."
     parts.append(stats)
     news: list[str] = []
     if fish.species.steals:
@@ -191,35 +192,6 @@ def fish_name(fish: CaughtFish) -> str:
 
 def fish_emoji(fish: CaughtFish) -> str:
     return stack_emoji(fish.species)
-
-
-def storage_card(storage: Storage, money: Money, owner: str) -> Card:
-    """보관함과 낚싯대 카드를 만듭니다."""
-    shown = storage.stacks[:LIST_LIMIT]
-    lines = [
-        f"{stack_emoji(s.species)} {species_label(s.species)} {format_length(s.length)} "
-        f"{s.quantity:,}마리 · 마리당 {money(s.value)}"
-        for s in shown
-    ]
-    if hidden := len(storage.stacks) - len(shown):
-        lines.append(f"-# 외 {hidden:,}묶음")
-    body = "\n".join(lines) or "보관함이 비어 있습니다."
-    total = sum(s.value * s.quantity for s in storage.stacks)
-    rod = "🎣 낚싯대: 아직 없음 (처음 낚시할 때 받습니다)"
-    if storage.rod_level is not None:
-        rod = f"🎣 낚싯대 **+{storage.rod_level}**"
-    if storage.next_enhance is not None:
-        enhance = storage.next_enhance
-        risk = ", 실패 시 1단계 하락" if enhance.drops_on_failure else ""
-        rod += (
-            f"\n-# 다음 강화 {money(enhance.cost)} · 성공 확률 {format_bps(enhance.success_bps)}"
-            f"{risk}"
-        )
-    return Card(
-        f"🧺 {owner}님의 {storage.name} · {storage.held:,}/{storage.capacity:,}마리",
-        f"{body}\n\n**총 가치** {money(total)}\n{rod}",
-        ACCENT_WATER,
-    )
 
 
 def format_sale(sale: Sale, money: Money) -> str:

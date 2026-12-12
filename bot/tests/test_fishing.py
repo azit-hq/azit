@@ -174,6 +174,7 @@ def caught(**overrides: object) -> CaughtFish:
         "server_record": True,
         "first_catch_bonus": 250,
         "todays_fish_bonus": 0,
+        "sale_value": 50,
         "announce": False,
     }
     fields.update(overrides)
@@ -195,7 +196,26 @@ def test_reel_card_for_catch() -> None:
     assert "서버 최고 기록" in card.body
     assert "내 최고 기록" not in card.body
     assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 300톨"
+    assert "지금 팔면 50톨" in card.body
+    assert "오늘 많이 팔아서" not in card.body
     assert not card.large
+
+
+def test_reel_card_warns_when_sale_is_diminished() -> None:
+    reel = Reel(
+        outcome="caught",
+        fish=caught(value=1000, sale_value=500),
+        bottle=None,
+        duel_id=None,
+        balance=None,
+    )
+
+    body = reel_card(reel, money, "시우", "강").body
+
+    assert body is not None
+    assert "**가치** 1,000톨" in body
+    assert "지금 팔면 500톨" in body
+    assert "오늘 많이 팔아서" in body
 
 
 def test_reel_card_is_large_for_high_grades_and_announcements() -> None:
@@ -235,6 +255,7 @@ def test_reel_card_for_thief_shows_stolen_rice() -> None:
     assert card.body is not None
     assert "지갑을 물고 도망갔습니다! **-300톨**" in card.body
     assert "**가치**" not in card.body
+    assert "지금 팔면" not in card.body
     assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 700톨"
 
     broke = Reel(

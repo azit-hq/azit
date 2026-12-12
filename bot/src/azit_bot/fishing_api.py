@@ -55,6 +55,8 @@ class CaughtFish(BaseModel):
     first_catch_bonus: int
     todays_fish_bonus: int
     stolen: int = 0
+    # 지금 이 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)
+    sale_value: int
     announce: bool
 
 
@@ -84,6 +86,8 @@ class Stack(BaseModel):
     length: int
     quantity: int
     value: int
+    # 지금 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)
+    sale_value: int
 
 
 class EnhanceInfo(BaseModel):
@@ -104,6 +108,9 @@ class Storage(BaseModel):
     next_upgrade_cost: int | None
     rod_level: int | None
     next_enhance: EnhanceInfo | None
+    sold_today: int
+    # 지금 전부 팔면 받는 금액
+    sell_all_value: int
     stacks: list[Stack]
 
 
@@ -247,6 +254,34 @@ class LatestDuel(BaseModel):
     duel: Duel | None
 
 
+class GradeOdds(BaseModel):
+    """등급 하나가 나올 확률"""
+
+    grade: Grade
+    # 1,000,000 = 100%
+    ppm: int
+
+
+class SaleTierInfo(BaseModel):
+    """하루 판매 체감 구간"""
+
+    up_to: int | None
+    bps: int
+
+
+class FishingOdds(BaseModel):
+    """낚시터와 내 낚싯대에 맞춘 확률 안내"""
+
+    spot_name: str
+    rod_level: int
+    rod_rare_bonus_bps: int
+    grades: list[GradeOdds]
+    variant_bps: int
+    bottle_catch_bps: int
+    next_enhance: EnhanceInfo | None
+    sale_tiers: list[SaleTierInfo]
+
+
 class FishingApi:
     """낚시 API 클라이언트"""
 
@@ -336,6 +371,12 @@ class FishingApi:
             f"/v1/fishing/species/{species_id}/ranking",
             user_id,
             params={"limit": limit},
+        )
+
+    async def odds(self, user_id: int, spot: str | None = None) -> FishingOdds:
+        params = None if spot is None else {"spot": spot}
+        return await self.api.request(
+            FishingOdds, "GET", "/v1/fishing/odds", user_id, params=params
         )
 
     async def today(self, user_id: int) -> Today:
