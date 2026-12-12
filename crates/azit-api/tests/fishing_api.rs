@@ -416,3 +416,73 @@ async fn bottle_and_duel_flow(pool: PgPool) {
         "같은 길이라 무승부여야 합니다"
     );
 }
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn sale_value_follows_daily_tiers(pool: PgPool) {
+    let app = app(pool).await;
+
+    let reel = catch_one(&app, ALICE, 1).await;
+    assert_eq!(reel.body["fish"]["value"], 100);
+    assert_eq!(reel.body["fish"]["sale_value"], 100);
+    for n in 2..=5 {
+        catch_one(&app, ALICE, n).await;
+    }
+
+    // 가치 100짜리 5마리: 400까지 1배, 나머지 100은 0.5배
+    let storage = send(&app, "GET", "/v1/fishing/storage", ALICE, None, Value::Null).await;
+    assert_eq!(storage.body["sold_today"], 0);
+    assert_eq!(storage.body["sell_all_value"], 450);
+    assert_eq!(storage.body["stacks"][0]["sale_value"], 100);
+
+    let sell = send(
+        &app,
+        "POST",
+        "/v1/fishing/sell",
+        ALICE,
+        Some("sell-tiers"),
+        json!({ "kind": "stack", "species_id": reel.body["fish"]["species"]["id"],
+                "length": 100, "quantity": 4 }),
+    )
+    .await;
+    assert_eq!(sell.status, StatusCode::OK, "{}", sell.body);
+
+    let storage = send(&app, "GET", "/v1/fishing/storage", ALICE, None, Value::Null).await;
+    assert_eq!(storage.body["sold_today"], 400);
+    assert_eq!(storage.body["sell_all_value"], 50);
+    assert_eq!(storage.body["stacks"][0]["sale_value"], 50);
+
+    let reel = catch_one(&app, ALICE, 6).await;
+    assert_eq!(reel.body["fish"]["sale_value"], 50);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn odds_come_from_settings(pool: PgPool) {
+    let app = app(pool).await;
+
+    let odds = send(&app, "GET", "/v1/fishing/odds", ALICE, None, Value::Null).await;
+    assert_eq!(odds.status, StatusCode::OK, "{}", odds.body);
+    assert_eq!(odds.body["rod_level"], 0);
+    let grades = odds.body["grades"].as_array().unwrap();
+    let total: u64 = grades.iter().map(|g| g["ppm"].as_u64().unwrap()).sum();
+    assert!(total > 999_990 && total <= 1_000_000, "{total}");
+    assert_eq!(odds.body["next_enhance"]["success_bps"], 9000);
+    assert_eq!(odds.body["sale_tiers"][0]["up_to"], 400);
+    assert_eq!(odds.body["sale_tiers"][2]["up_to"], Value::Null);
+
+    let missing = send(
+        &app,
+        "GET",
+        "/v1/fishing/odds?spot=nowhere",
+        ALICE,
+        None,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(code(&missing), "SPOT_NOT_FOUND");
+
+    let game = send(&app, "GET", "/v1/settings/odds", ALICE, None, Value::Null).await;
+    assert_eq!(game.status, StatusCode::OK, "{}", game.body);
+    assert_eq!(game.body["checkin"]["reward_min"], 10000);
+    assert_eq!(game.body["checkin"]["bonus_bps"], 0);
+    assert_eq!(game.body["coinflip"]["win_bonus_bps"], 5000);
+}

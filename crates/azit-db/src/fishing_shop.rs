@@ -180,6 +180,22 @@ pub async fn sell(
     })
 }
 
+/// 오늘 이미 판 가치 합계(체감 전)를 조회합니다.
+pub async fn sold_today(
+    conn: &mut PgConnection,
+    user: UserId,
+    day: NaiveDate,
+) -> Result<i64, sqlx::Error> {
+    let sold = sqlx::query_scalar!(
+        "SELECT sold_raw FROM fishing_daily WHERE user_id = $1 AND day = $2",
+        user.0,
+        day
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(sold.unwrap_or(0))
+}
+
 /// 보관함을 다음 단계로 올립니다.
 pub async fn upgrade_storage(
     conn: &mut PgConnection,

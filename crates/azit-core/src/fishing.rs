@@ -10,6 +10,9 @@ pub const GRADE_COUNT: usize = 6;
 /// 길이 분포 지수의 최댓값. 더 크면 정수 계산이 넘칠 수 있습니다.
 pub const MAX_LENGTH_EXPONENT: u32 = 5;
 
+/// 확률을 나타내는 ppm의 100%
+pub const PPM_SCALE: u64 = 1_000_000;
+
 /// 물고기 등급
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Grade {
@@ -416,6 +419,28 @@ pub fn steal(user_id: UserId, amount: i64, balance: i64) -> Option<LedgerEntry> 
     })
 }
 
+/// 낚시터와 낚싯대 단계에서 각 등급이 나올 확률(ppm, 1,000,000 = 100%)을 구합니다.
+///
+/// 낚시터에 없는 등급은 빠집니다. 변종은 원본 등급에 포함됩니다.
+///
+/// # Arguments
+/// - `pool`: 낚시터에서 나올 수 있는 어종 (변종 포함)
+pub fn grade_odds_ppm(pool: &[Species], rod_level: u32, rules: &CatchRules) -> Vec<(Grade, u64)> {
+    let base: Vec<&Species> = pool.iter().filter(|s| s.variant_of.is_none()).collect();
+    let weights = grade_weights(&base, rod_level, rules);
+    let total = u128::from(weights.iter().map(|(_, w)| *w).sum::<u64>());
+    if total == 0 {
+        return Vec::new();
+    }
+    weights
+        .into_iter()
+        .map(|(grade, weight)| {
+            let ppm = u128::from(weight) * u128::from(PPM_SCALE) / total;
+            (grade, u64::try_from(ppm).unwrap_or(PPM_SCALE))
+        })
+        .collect()
+}
+
 /// 길이 분포 계산에 쓰는 난수 단계 수
 const LENGTH_STEPS: u64 = 10_000;
 
@@ -425,22 +450,7 @@ fn draw_grade(
     rules: &CatchRules,
     rng: &mut impl FishingRng,
 ) -> Result<Grade, FishingError> {
-    let scale = i128::from(BPS_SCALE);
-    let bonus = scale + i128::from(rod_level) * i128::from(rules.rod_rare_bonus_bps);
-    let weights: Vec<(Grade, u64)> = Grade::ALL
-        .into_iter()
-        .filter(|grade| base.iter().any(|s| s.grade == *grade && s.weight > 0))
-        .map(|grade| {
-            let weight = i128::from(rules.grade_weights[grade.index()]);
-            let weight = if grade >= Grade::Rare {
-                weight * bonus / scale
-            } else {
-                weight
-            };
-            (grade, u64::try_from(weight).unwrap_or(u64::from(u32::MAX)))
-        })
-        .filter(|(_, weight)| *weight > 0)
-        .collect();
+    let weights = grade_weights(base, rod_level, rules);
     let total: u64 = weights.iter().map(|(_, w)| *w).sum();
     if total == 0 {
         return Err(FishingError::NoSpecies);
@@ -453,6 +463,26 @@ fn draw_grade(
         roll -= weight;
     }
     Err(FishingError::NoSpecies)
+}
+
+/// 낚시터에 있는 등급마다 낚싯대 보정을 더한 가중치를 구합니다.
+fn grade_weights(base: &[&Species], rod_level: u32, rules: &CatchRules) -> Vec<(Grade, u64)> {
+    let scale = i128::from(BPS_SCALE);
+    let bonus = scale + i128::from(rod_level) * i128::from(rules.rod_rare_bonus_bps);
+    Grade::ALL
+        .into_iter()
+        .filter(|grade| base.iter().any(|s| s.grade == *grade && s.weight > 0))
+        .map(|grade| {
+            let weight = i128::from(rules.grade_weights[grade.index()]);
+            let weight = if grade >= Grade::Rare {
+                weight * bonus / scale
+            } else {
+                weight
+            };
+            (grade, u64::try_from(weight).unwrap_or(u64::from(u32::MAX)))
+        })
+        .filter(|(_, weight)| *weight > 0)
+        .collect()
 }
 
 fn pick_weighted<'a>(species: &[&'a Species], rng: &mut impl FishingRng) -> Option<&'a Species> {
@@ -603,6 +633,30 @@ mod tests {
                 .count()
         };
         assert!(count_rare(10) > count_rare(0));
+    }
+
+    #[test]
+    fn grade_odds_follow_weights_and_pool() {
+        let pool: Vec<Species> = Grade::ALL
+            .into_iter()
+            .enumerate()
+            .map(|(i, grade)| species(i as i64 + 1, grade))
+            .collect();
+        let odds = grade_odds_ppm(&pool, 0, &CATCH_RULES);
+        assert_eq!(odds.len(), GRADE_COUNT);
+        assert_eq!(odds[0], (Grade::Common, 628_564));
+        assert_eq!(odds[5], (Grade::Mythic, 250));
+        let total: u64 = odds.iter().map(|(_, ppm)| *ppm).sum();
+        assert!(total <= PPM_SCALE && total > PPM_SCALE - 10);
+
+        let boosted = grade_odds_ppm(&pool, 10, &CATCH_RULES);
+        assert!(boosted[2].1 > odds[2].1);
+        assert!(boosted[0].1 < odds[0].1);
+
+        let partial = [species(1, Grade::Common), species(2, Grade::Rare)];
+        let odds = grade_odds_ppm(&partial, 0, &CATCH_RULES);
+        assert_eq!(odds, vec![(Grade::Common, 926_280), (Grade::Rare, 73_719)]);
+        assert!(grade_odds_ppm(&[], 0, &CATCH_RULES).is_empty());
     }
 
     #[test]

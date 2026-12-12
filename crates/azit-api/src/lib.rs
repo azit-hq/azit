@@ -28,6 +28,7 @@ pub fn internal_router(state: AppState) -> Router {
         .route("/v1/items", get(inventory::get_items))
         .route("/v1/me/inventory", get(inventory::get_inventory))
         .route("/v1/settings/currency", get(platform::get_currency))
+        .route("/v1/settings/odds", get(platform::get_odds))
         .route("/v1/fishing/casts", post(fishing::cast))
         .route("/v1/fishing/casts/{cast_id}/shown", post(fishing::shown))
         .route("/v1/fishing/casts/{cast_id}/reel", post(fishing::reel))
@@ -58,6 +59,7 @@ pub fn internal_router(state: AppState) -> Router {
             get(fishing::get_ranking),
         )
         .route("/v1/fishing/today", get(fishing::get_today))
+        .route("/v1/fishing/odds", get(fishing::get_odds))
         .route("/v1/fishing/bottles", post(fishing_social::throw_bottle))
         .route(
             "/v1/fishing/bottles/{id}",

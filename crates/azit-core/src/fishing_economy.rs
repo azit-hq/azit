@@ -134,6 +134,16 @@ pub fn sell(
     })
 }
 
+/// 오늘 판매 체감을 적용해 지금 팔면 받을 금액을 미리 구합니다. 거래 내역은 만들지 않습니다.
+///
+/// 구간 설정이 잘못됐거나 가치가 음수면 `None`입니다.
+pub fn sale_preview(raw_value: i64, sold_today: i64, tiers: &[SaleTier]) -> Option<i64> {
+    if !tiers_are_valid(tiers) || raw_value < 0 {
+        return None;
+    }
+    Some(diminished_payout(raw_value, sold_today.max(0), tiers))
+}
+
 /// 체감 구간이 올바른지 확인합니다. 끝 구간만 상한이 없고, 상한은 오름차순이어야 합니다.
 pub fn tiers_are_valid(tiers: &[SaleTier]) -> bool {
     let Some((last, rest)) = tiers.split_last() else {
@@ -303,6 +313,17 @@ mod tests {
         // 300~400은 1배(100), 400~800은 0.5배(200), 800~900은 0.2배(20)
         assert_eq!(sell(ALICE, 600, 300, 0, &tiers).unwrap().payout, 320);
         assert_eq!(sell(ALICE, 50, 1_000, 0, &tiers).unwrap().payout, 10);
+    }
+
+    #[test]
+    fn preview_matches_sale_payout() {
+        let tiers = sale_tiers();
+        for (raw, sold_today) in [(100, 0), (600, 300), (50, 2_000), (0, 0)] {
+            let sale = sell(ALICE, raw, sold_today, 0, &tiers).unwrap();
+            assert_eq!(sale_preview(raw, sold_today, &tiers), Some(sale.payout));
+        }
+        assert_eq!(sale_preview(-1, 0, &tiers), None);
+        assert_eq!(sale_preview(100, 0, &[]), None);
     }
 
     #[test]
