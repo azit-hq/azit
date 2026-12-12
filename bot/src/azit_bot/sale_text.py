@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from azit_bot.fishing_api import Sale, SalePart, SaleStatus, SaleTierInfo, SellPreview
+from azit_bot.fishing_api import SalePart, SaleStatus, SaleTierInfo
 
 type Money = Callable[[int], str]
 
@@ -30,37 +30,6 @@ def discount_reason(
         return f"오늘 {money(lower)} 넘게 팔아서 {rate}만 받아요"
     split = " + ".join(f"{money(part.raw)} {format_bps(part.bps)}" for part in parts)
     return f"판매 구간에 걸쳐 나눠 계산해요 (가치 {split})"
-
-
-def merge_sales(sales: list[Sale]) -> Sale:
-    """차례로 판 결과를 한 번에 판 것처럼 합칩니다. 잔액과 상태는 마지막 판매를 따릅니다."""
-    parts: list[SalePart] = []
-    for part in (p for sale in sales for p in sale.parts):
-        if parts and parts[-1].bps == part.bps:
-            parts[-1] = SalePart(raw=parts[-1].raw + part.raw, bps=part.bps)
-        else:
-            parts.append(part)
-    last = sales[-1]
-    return Sale(
-        sold=sum(s.sold for s in sales),
-        raw=sum(s.raw for s in sales),
-        payout=sum(s.payout for s in sales),
-        balance=last.balance,
-        parts=parts,
-        sale=last.sale,
-    )
-
-
-def sale_confirm_text(preview: SellPreview, money: Money) -> str:
-    """깎여서 팔리는 판매를 한 번 더 묻는 문구입니다."""
-    status = preview.sale
-    reason = discount_reason(preview.parts, status.sold_today, status.tiers, money)
-    stamp = int(status.resets_at.timestamp())
-    return (
-        f"⚠️ 지금 팔면 **{money(preview.payout)}**만 받아요. "
-        f"(가치 {money(preview.raw)} · {reason})\n"
-        f"-# <t:{stamp}:t>(<t:{stamp}:R>)에 초기화되면 다시 제값을 받아요. 그래도 팔까요?"
-    )
 
 
 def reset_text(status: SaleStatus) -> str:

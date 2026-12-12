@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 
 from sale_status import TIERS, sale_status
 
-from azit_bot.fishing_api import Sale, SalePart
-from azit_bot.sale_text import discount_reason, merge_sales, sale_gauge, tier_list
+from azit_bot.fishing_api import SalePart
+from azit_bot.sale_text import discount_reason, sale_gauge, tier_list
 
 
 def money(amount: int) -> str:
@@ -40,28 +40,3 @@ def test_gauge_is_full_past_the_last_limit() -> None:
 
     assert "▰" * 10 in sale_gauge(status, money)
     assert tier_list(status, money).endswith("**그 뒤 20%**")
-
-
-def test_merge_sales_joins_same_rate_parts() -> None:
-    first = Sale(
-        sold=1,
-        raw=5000,
-        payout=5000,
-        balance=100,
-        parts=[SalePart(raw=5000, bps=10_000)],
-        sale=sale_status(5000),
-    )
-    second = Sale(
-        sold=1,
-        raw=3000,
-        payout=2000,
-        balance=2100,
-        parts=[SalePart(raw=1000, bps=10_000), SalePart(raw=2000, bps=5_000)],
-        sale=sale_status(8000, 5_000),
-    )
-
-    merged = merge_sales([first, second])
-
-    assert (merged.sold, merged.raw, merged.payout, merged.balance) == (2, 8000, 7000, 2100)
-    assert merged.parts == [SalePart(raw=6000, bps=10_000), SalePart(raw=2000, bps=5_000)]
-    assert merged.sale.sold_today == 8000

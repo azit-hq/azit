@@ -1,10 +1,8 @@
-import re
 from dataclasses import replace
 
 import discord
 
 from azit_bot.fishing_api import (
-    Aquarium,
     CaughtFish,
     Dex,
     DexEntry,
@@ -12,17 +10,11 @@ from azit_bot.fishing_api import (
     Enhancement,
     Ranking,
     Reel,
-    Sale,
     Species,
-    Spot,
-    Stack,
-    Upgrade,
 )
 from azit_bot.sale_text import (
-    FULL_BPS,
     Money,
     discount_reason,
-    format_bps,
     is_discounted,
     reset_text,
 )
@@ -31,7 +23,6 @@ from azit_bot.ui import (
     ACCENT_GOLD,
     ACCENT_INFO,
     ACCENT_MUTED,
-    ACCENT_SUCCESS,
     ACCENT_WATER,
     Card,
 )
@@ -51,7 +42,6 @@ DUEL_STATUS_LABELS = {
     "declined": "거절됨",
     "expired": "수락 시간 지남",
 }
-BPS_SCALE = 10_000
 GRADE_ACCENTS = {
     "common": discord.Colour.light_grey(),
     "uncommon": discord.Colour.green(),
@@ -98,30 +88,6 @@ def species_label(species: Species) -> str:
         return species.name
     variant = " ✨" if species.is_variant else ""
     return f"{species.name}{variant} [{GRADE_LABELS[species.grade]}]"
-
-
-def stack_value(stack: Stack) -> str:
-    """자동완성에 쓰는 묶음 값 (`어종ID:길이`)"""
-    return f"{stack.species.id}:{stack.length}"
-
-
-def parse_stack_value(text: str) -> tuple[int, int] | None:
-    """`어종ID:길이`를 읽습니다."""
-    match = re.fullmatch(r"(\d{1,19}):(\d{1,9})", text.strip())
-    if match is None:
-        return None
-    return int(match.group(1)), int(match.group(2))
-
-
-def angler_header(user_id: int | str, spot: str, rod_level: int | None = None) -> str:
-    """낚시 카드 맨 위에 붙는 주인 줄입니다. 멘션이지만 알림은 보내지 않습니다.
-
-    (예: 🎣 <@1>님의 낚시 · 강 · 낚싯대 +2)
-    """
-    text = f"🎣 <@{user_id}>님의 낚시 · {spot}"
-    if rod_level is not None:
-        text += f" · 낚싯대 +{rod_level}"
-    return text
 
 
 def reel_card(
@@ -264,24 +230,6 @@ def fish_emoji(fish: CaughtFish) -> str:
     return stack_emoji(fish.species)
 
 
-def format_sale(sale: Sale, money: Money, name: str = "물고기") -> str:
-    """받은 금액을 먼저 쓰고, 체감이 붙었으면 까닭과 다음 판매 비율을 덧붙입니다."""
-    text = (
-        f"💰 {name} {sale.sold:,}마리를 **{money(sale.payout)}**에 팔았습니다. "
-        f"(잔액: {money(sale.balance)})"
-    )
-    if is_discounted(sale.parts):
-        sold_before = sale.sale.sold_today - sale.raw
-        reason = discount_reason(sale.parts, sold_before, sale.sale.tiers, money)
-        text += f"\n-# 가치 {money(sale.raw)} · {reason}"
-    if sale.sale.current_bps < FULL_BPS:
-        text += (
-            f"\n-# 다음 판매부터 {format_bps(sale.sale.current_bps)}만 받아요 · "
-            f"{reset_text(sale.sale)}"
-        )
-    return text
-
-
 def format_enhancement(result: Enhancement, money: Money) -> str:
     balance = f"(비용 {money(result.cost)}, 잔액: {money(result.balance)})"
     if result.success:
@@ -289,43 +237,6 @@ def format_enhancement(result: Enhancement, money: Money) -> str:
     if result.to_level < result.from_level:
         return f"💥 강화 실패... 낚싯대 +{result.from_level} → +{result.to_level} {balance}"
     return f"💨 강화 실패... 낚싯대는 +{result.from_level} 그대로입니다. {balance}"
-
-
-def upgrade_card(name: str, up: Upgrade, money: Money) -> Card:
-    return Card(
-        f"⬆️ {name} 업그레이드",
-        f"{name}을 **{up.level}단계**로 올렸습니다.",
-        ACCENT_SUCCESS,
-        f"비용 {money(up.cost)} · 잔액 {money(up.balance)}",
-    )
-
-
-def enhancement_card(result: Enhancement, money: Money) -> Card:
-    accent = ACCENT_SUCCESS if result.success else ACCENT_DANGER
-    return Card("🎣 낚싯대 강화", format_enhancement(result, money), accent)
-
-
-def aquarium_card(aquarium: Aquarium, money: Money, owner: str) -> Card:
-    lines = [
-        f"`#{fish.id}` {stack_emoji(fish.species)} {species_label(fish.species)} "
-        f"{format_length(fish.length)}"
-        for fish in aquarium.fish
-    ]
-    footer = None
-    if aquarium.next_expand_cost is not None:
-        footer = f"칸 늘리기 비용 {money(aquarium.next_expand_cost)}"
-    return Card(
-        f"🐠 {owner}님의 수족관 · {len(aquarium.fish)}/{aquarium.slots}칸",
-        "\n".join(lines) or "수족관이 비어 있습니다.",
-        ACCENT_WATER,
-        footer,
-    )
-
-
-def spot_line(spot: Spot, money: Money) -> str:
-    if spot.unlocked:
-        return f"✅ **{spot.name}** `{spot.key}`"
-    return f"🔒 {spot.name} `{spot.key}`\n-# 여는 비용 {money(spot.unlock_cost)}"
 
 
 def dex_card(dex: Dex, owner: str, *, grade: str | None = None, page: int = 0) -> Card:

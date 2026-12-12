@@ -2,7 +2,7 @@ import json
 
 import httpx
 import pytest
-from sale_status import full, sale_status
+from sale_status import sale_status
 
 from azit_bot.api import ApiError, AzitClient
 from azit_bot.fishing_api import (
@@ -16,26 +16,21 @@ from azit_bot.fishing_api import (
     Ranking,
     RankingEntry,
     Reel,
-    Sale,
-    SalePart,
     Species,
 )
 from azit_bot.fishing_text import (
     GRADE_ACCENTS,
-    angler_header,
     dex_card,
     duel_card,
     duel_progress,
-    format_bps,
     format_enhancement,
     format_length,
-    format_sale,
     is_notable,
-    parse_stack_value,
     ranking_card,
     reel_card,
     species_label,
 )
+from azit_bot.sale_text import format_bps
 from azit_bot.ui import ACCENT_DANGER, ACCENT_MUTED
 
 KEY = "k" * 32
@@ -149,18 +144,6 @@ def test_species_label() -> None:
     assert species_label(species()) == "잉어 [희귀]"
     assert species_label(species(is_variant=True)) == "잉어 ✨ [희귀]"
     assert species_label(species(name="장화", is_junk=True)) == "장화"
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"), [("7:123", (7, 123)), (" 7:5 ", (7, 5)), ("7", None), ("a:1", None)]
-)
-def test_parse_stack_value(text: str, expected: tuple[int, int] | None) -> None:
-    assert parse_stack_value(text) == expected
-
-
-def test_angler_header_mentions_owner_and_spot() -> None:
-    assert angler_header(1, "강") == "🎣 <@1>님의 낚시 · 강"
-    assert angler_header(1, "강", 2) == "🎣 <@1>님의 낚시 · 강 · 낚싯대 +2"
 
 
 def test_reel_card_for_misses() -> None:
@@ -313,23 +296,6 @@ def test_reel_card_quotes_bottle_letter() -> None:
     assert "<@42>님이 띄운 병 편지" in card.body
     assert "> 안녕\n> 잘 지내?" in card.body
     assert "**100톨**" in card.body
-
-
-def test_format_sale_leads_with_payout_and_explains_tiers() -> None:
-    parts = [SalePart(raw=500, bps=10_000), SalePart(raw=500, bps=5_000)]
-    sale = Sale(
-        sold=3, raw=1000, payout=750, balance=800, parts=parts, sale=sale_status(6500, 5_000)
-    )
-
-    text = format_sale(sale, money)
-
-    assert text.startswith("💰 물고기 3마리를 **750톨**에 팔았습니다.")
-    assert "가치 1,000톨 · 판매 구간에 걸쳐 나눠 계산해요 (가치 500톨 100% + 500톨 50%)" in text
-    assert "다음 판매부터 50%만 받아요" in text
-    assert "→" not in text
-
-    plain = Sale(sold=1, raw=10, payout=10, balance=10, parts=full(10), sale=sale_status(10))
-    assert format_sale(plain, money) == "💰 물고기 1마리를 **10톨**에 팔았습니다. (잔액: 10톨)"
 
 
 @pytest.mark.parametrize(

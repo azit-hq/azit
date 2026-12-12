@@ -1066,63 +1066,6 @@
         ]
       }
     },
-    "/v1/fishing/sell/preview": {
-      "post": {
-        "tags": [
-          "fishing"
-        ],
-        "summary": "지금 팔면 얼마를 받는지 미리 봅니다. 돈은 움직이지 않습니다.",
-        "operationId": "preview_sell",
-        "parameters": [
-          {
-            "name": "X-Azit-Act-As",
-            "in": "header",
-            "description": "봇이 대신 행동하는 유저의 Discord ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SellPreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "성공",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SellPreviewResponse"
-                }
-              }
-            }
-          },
-          "4XX": {
-            "description": "요청 오류",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "service_key": []
-          }
-        ]
-      }
-    },
     "/v1/fishing/species/{species_id}/ranking": {
       "get": {
         "tags": [
@@ -3317,75 +3260,6 @@
             ],
             "format": "int64",
             "description": "오늘 판 가치(체감 전)가 이 값까지인 구간 (마지막 구간은 None)"
-          }
-        }
-      },
-      "SellItem": {
-        "type": "object",
-        "description": "미리 볼 판매 한 묶음",
-        "required": [
-          "species_id",
-          "length",
-          "quantity"
-        ],
-        "properties": {
-          "length": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "quantity": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "species_id": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "SellPreviewRequest": {
-        "type": "object",
-        "description": "판매 미리보기 요청",
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SellItem"
-            }
-          }
-        }
-      },
-      "SellPreviewResponse": {
-        "type": "object",
-        "description": "판매 미리보기 응답",
-        "required": [
-          "raw",
-          "payout",
-          "parts",
-          "sale"
-        ],
-        "properties": {
-          "parts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SalePartView"
-            }
-          },
-          "payout": {
-            "type": "integer",
-            "format": "int64",
-            "description": "한 번에 팔면 받는 금액"
-          },
-          "raw": {
-            "type": "integer",
-            "format": "int64",
-            "description": "체감 전 가치 합계"
-          },
-          "sale": {
-            "$ref": "#/components/schemas/SaleStatusView"
           }
         }
       },

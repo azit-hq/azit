@@ -153,13 +153,6 @@ class Sale(BaseModel):
     sale: SaleStatus
 
 
-class SellPreview(BaseModel):
-    """지금 팔면 받는 금액 미리보기"""
-
-    raw: int
-    payout: int
-    parts: list[SalePart]
-    sale: SaleStatus
 
 
 class SaleGrade(BaseModel):
@@ -364,11 +357,6 @@ class FishingApi:
     async def sell(self, user_id: int, key: str, target: SellTarget) -> Sale:
         return await self.api.request(
             Sale, "POST", "/v1/fishing/sell", user_id, idempotency_key=key, json=target
-        )
-
-    async def preview_sell(self, user_id: int, items: list[SellTarget]) -> SellPreview:
-        return await self.api.request(
-            SellPreview, "POST", "/v1/fishing/sell/preview", user_id, json={"items": items}
         )
 
     async def plan_sale(

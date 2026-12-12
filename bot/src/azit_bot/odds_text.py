@@ -1,6 +1,7 @@
 from azit_bot.api import CheckinOdds, GameOdds
 from azit_bot.fishing_api import FishingOdds, SaleTierInfo
-from azit_bot.fishing_text import GRADE_EMOJIS, GRADE_LABELS, Money, format_bps
+from azit_bot.fishing_text import GRADE_EMOJIS, GRADE_LABELS, Money
+from azit_bot.sale_text import format_bps
 from azit_bot.ui import ACCENT_INFO, Card
 
 PPM_PER_PERCENT = 10_000
