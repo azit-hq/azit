@@ -18,7 +18,7 @@ VERSION = "az1"
 NOBODY = "-"
 MAX_CUSTOM_ID = 100
 TEMPLATE = re.compile(
-    rf"{VERSION}:(?P<app>[a-z]+):(?P<action>[a-z_]+):(?P<owner>\d{{1,20}}|{NOBODY}):(?P<arg>.*)"
+    rf"{VERSION}:(?P<app>[a-z]+):(?P<action>[a-z0-9_]+):(?P<owner>\d{{1,20}}|{NOBODY}):(?P<arg>.*)"
 )
 NO_MENTIONS = discord.AllowedMentions.none()
 
@@ -88,6 +88,17 @@ class Press:
             await self.interaction.edit_original_response(view=view, allowed_mentions=NO_MENTIONS)
         else:
             await self.interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
+
+    async def show_from(self, load: Callable[[], Awaitable[discord.ui.LayoutView]]) -> None:
+        """화면을 불러와 고칩니다. API가 거부하면 카드는 두고 이유만 본인에게 보여 줍니다."""
+        from azit_bot.api import ApiError
+
+        try:
+            view = await load()
+        except ApiError as err:
+            await self.error(err.message)
+            return
+        await self.show(view)
 
     async def private(self, view: discord.ui.LayoutView | None = None, text: str = "") -> None:
         """누른 사람에게만 보이는 창을 띄웁니다."""
@@ -196,16 +207,17 @@ def select(
 
 async def open_card(
     interaction: discord.Interaction, load: Callable[[], Awaitable[discord.ui.LayoutView]]
-) -> None:
-    """앱 카드를 채널에 새로 엽니다. 실패하면 본인에게만 알립니다."""
+) -> bool:
+    """앱 카드를 채널에 새로 엽니다. 실패하면 본인에게만 알리고 False입니다."""
     from azit_bot.api import ApiError
 
     try:
         view = await load()
     except ApiError as err:
         await interaction.response.send_message(err.message, ephemeral=True)
-        return
+        return False
     await interaction.response.send_message(view=view, allowed_mentions=NO_MENTIONS)
+    return True
 
 
 def register(bot: discord.Client, deps: Deps) -> None:

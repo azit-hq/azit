@@ -1,0 +1,292 @@
+import asyncio
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock
+
+import pytest
+from fakes import buttons, deps, interaction, press, shown, texts
+
+from azit_bot import fishing_app, fishing_duel, fishing_more, fishing_storage
+from azit_bot.api import ApiError, Wallet
+from azit_bot.fishing_api import (
+    Aquarium,
+    Cast,
+    CaughtFish,
+    Dex,
+    DexEntry,
+    Duel,
+    LatestDuel,
+    Reel,
+    Sale,
+    SaleGrade,
+    SalePlan,
+    SaleStatus,
+    Species,
+    Spot,
+    Spots,
+    Stack,
+    Storage,
+    Today,
+)
+from azit_bot.router import Key, Router
+
+NOW = datetime(2026, 12, 12, tzinfo=UTC)
+SALE = SaleStatus(sold_today=0, current_bps=10_000, tiers=[], resets_at=NOW)
+CARP = Species(
+    id=2,
+    name="붕어",
+    description="",
+    grade="common",
+    spot="river",
+    min_length=100,
+    max_length=400,
+    is_variant=False,
+    is_junk=False,
+)
+
+
+def storage() -> Storage:
+    return Storage(
+        level=1,
+        name="양동이",
+        capacity=30,
+        held=2,
+        next_upgrade_cost=1000,
+        rod_level=0,
+        next_enhance=None,
+        sale=SALE,
+        sell_all_value=300,
+        sell_all_parts=[],
+        stacks=[Stack(species=CARP, length=250, quantity=2, value=150, sale_value=150)],
+    )
+
+
+def dex() -> Dex:
+    entry = DexEntry(
+        species=CARP,
+        caught_count=2,
+        max_length=250,
+        first_caught_at=NOW,
+        server_count=3,
+        first_discoverer="1",
+    )
+    return Dex(discovered=1, total=1, entries=[entry])
+
+
+def spots(*extra: Spot) -> Spots:
+    river = Spot(key="river", name="강", unlock_cost=0, unlocked=True)
+    return Spots(spots=[river, *extra])
+
+
+def plan(token: str = "ab12") -> SalePlan:
+    grades = [
+        SaleGrade(grade=g, included=g == "common", count=2 if g == "common" else 0, raw=0)
+        for g in ("common", "uncommon", "rare", "epic", "legendary", "mythic")
+    ]
+    return SalePlan(
+        grades=grades,
+        protected=1,
+        count=1,
+        raw=150,
+        payout=150,
+        parts=[],
+        sale=SALE,
+        token=token,
+    )
+
+
+def cast() -> Cast:
+    return Cast(
+        cast_id="c1",
+        spot_name="강",
+        rod_level=0,
+        rod_granted=False,
+        wait_ms=10**9,
+        bite_at=NOW,
+        duel_id=None,
+    )
+
+
+def reel() -> Reel:
+    fish = CaughtFish(
+        species=CARP,
+        length=250,
+        value=150,
+        first_catch=False,
+        personal_record=False,
+        server_record=False,
+        first_catch_bonus=0,
+        todays_fish_bonus=0,
+        sale_value=150,
+        sale_parts=[],
+        announce=False,
+    )
+    return Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None, sale=SALE)
+
+
+def duel(status: str = "pending") -> Duel:
+    return Duel(
+        id="d1",
+        challenger_id="1",
+        opponent_id="2",
+        stake=0,
+        casts=3,
+        status=status,  # type: ignore[arg-type]
+        challenger_score=0,
+        opponent_score=0,
+        challenger_casts=0,
+        opponent_casts=0,
+        winner_id=None,
+        accept_by=NOW,
+        ends_at=None,
+    )
+
+
+def fishing_deps(**extra: object):
+    apis: dict[str, object] = {
+        "wallet": AsyncMock(return_value=Wallet(user_id="1", balance=5000)),
+        "f_storage": AsyncMock(return_value=storage()),
+        "f_dex": AsyncMock(return_value=dex()),
+        "f_today": AsyncMock(return_value=Today(species=None, bonus=0)),
+        "f_spots": AsyncMock(return_value=spots()),
+        "f_plan_sale": AsyncMock(return_value=plan()),
+        "f_aquarium": AsyncMock(
+            return_value=Aquarium(level=1, slots=3, next_expand_cost=500, fish=[])
+        ),
+        "f_cast": AsyncMock(return_value=cast()),
+        "f_reel": AsyncMock(return_value=reel()),
+        "f_latest_duel": AsyncMock(return_value=LatestDuel(duel=None)),
+    }
+    apis.update(extra)
+    return deps(**apis)
+
+
+@pytest.fixture(autouse=True)
+def clean_state():
+    yield
+    for task in list(fishing_app._tasks):
+        task.cancel()
+    fishing_app.LIVE.clear()
+    fishing_duel.BOARDS.clear()
+
+
+def ids(view) -> list[str]:
+    return [custom_id for _, custom_id, _ in buttons(view)]
+
+
+async def test_home_has_tabs_and_cast_button() -> None:
+    view = await fishing_app.home(fishing_deps(), interaction().user)
+
+    labels = [label for label, _, _ in buttons(view)]
+    assert labels[:5] == ["낚시", "보관함", "도감", "수족관", "더보기"]
+    assert "az1:fish:cast:1:river.1" in ids(view) or "az1:fish:cast:1:.1" in ids(view)
+    assert all(len(i) <= 100 for i in ids(view))
+
+
+async def test_cast_then_reel_on_the_same_card() -> None:
+    d = fishing_deps()
+    p = press(Key("fish", "cast", 1, ".1"), d)
+    await Router.handlers[("fish", "cast")](p)
+    assert "찌" in texts(shown(p.interaction)) or buttons(shown(p.interaction))
+
+    r = press(Key("fish", "reel", 1, "c1..1"), d)
+    await Router.handlers[("fish", "reel")](r)
+    labels = [label or "" for label, _, _ in buttons(shown(r.interaction))]
+    assert "다시 던지기" in labels
+    assert any(label.startswith("팔기") for label in labels)
+    d.fishing.reel.assert_awaited_once_with(1, "reel-c1", "c1")
+
+
+async def test_second_reel_of_a_finished_cast_is_ignored() -> None:
+    d = fishing_deps()
+    live = fishing_app.Live(reeled=True)
+    fishing_app.LIVE["c1"] = live
+    p = press(Key("fish", "reel", 1, "c1..1"), d)
+
+    await Router.handlers[("fish", "reel")](p)
+
+    p.interaction.response.defer.assert_awaited_once()
+    d.fishing.reel.assert_not_awaited()
+
+
+async def test_sale_screen_sells_exactly_the_planned_token() -> None:
+    sale = Sale(sold=1, raw=150, payout=150, balance=5150, parts=[], sale=SALE)
+    d = fishing_deps(f_sell_by_rule=AsyncMock(return_value=sale))
+    view = await fishing_storage.sale(d, interaction().user, fishing_storage.Rule(1, None, True))
+    sold = [i for i in ids(view) if i.startswith("az1:fish:sold:")]
+    assert len(sold) == 1
+    assert sold[0].endswith(".ab12")
+
+    p = press(Key.decode(sold[0]), d)  # type: ignore[arg-type]
+    await Router.handlers[("fish", "sold")](p)
+
+    args = d.fishing.sell_by_rule.await_args.args
+    assert args[1] == "rule-ab12"
+    assert args[-1] == "ab12"
+    assert "판매" in texts(shown(p.interaction))
+
+
+async def test_stale_sale_redraws_and_explains() -> None:
+    stale = ApiError("STALE_SALE", "보관함이 바뀌었어요")
+    d = fishing_deps(f_sell_by_rule=AsyncMock(side_effect=stale))
+    p = press(Key("fish", "sold", 1, "1.0.1.zz"), d)
+
+    await Router.handlers[("fish", "sold")](p)
+
+    p.interaction.response.edit_message.assert_awaited_once()
+    p.interaction.followup.send.assert_awaited_once()
+
+
+async def test_other_fishing_tabs_render() -> None:
+    d = fishing_deps()
+    user = interaction().user
+    for view in [
+        await fishing_storage.storage(d, user),
+        await fishing_more.dex(d, user),
+        await fishing_more.aquarium(d, user),
+        await fishing_more.more(d, user),
+        await fishing_more.spots(d, user),
+    ]:
+        assert texts(view)
+        assert all(len(i) <= 100 and Key.decode(i) for i in ids(view))
+
+
+async def test_duel_offer_is_ownerless_and_ignores_strangers() -> None:
+    d = fishing_deps(f_accept_duel=AsyncMock(side_effect=ApiError("DUEL_NOT_FOUND", "x")))
+    view = fishing_duel.board_view(d, duel())
+    assert ids(view) == ["az1:fish:daccept:-:d1", "az1:fish:ddecline:-:d1"]
+
+    p = press(Key("fish", "daccept", None, "d1"), d, user_id=3)
+    await Router.handlers[("fish", "daccept")](p)
+
+    p.interaction.response.defer.assert_awaited_once()
+    p.interaction.followup.send.assert_not_awaited()
+
+
+async def test_accepted_duel_becomes_a_scoreboard() -> None:
+    d = fishing_deps(f_accept_duel=AsyncMock(return_value=duel("active")))
+    p = press(Key("fish", "daccept", None, "d1"), d, user_id=2)
+
+    await Router.handlers[("fish", "daccept")](p)
+
+    assert ids(shown(p.interaction)) == ["az1:fish:dcast:-:d1"]
+
+
+async def test_duel_cast_only_for_players() -> None:
+    d = fishing_deps()
+    p = press(Key("fish", "dcast", None, "d1"), d, user_id=3)
+
+    await Router.handlers[("fish", "dcast")](p)
+
+    p.interaction.response.defer.assert_awaited_once()
+    d.fishing.cast.assert_not_awaited()
+
+
+async def test_duel_cast_opens_a_new_fishing_card() -> None:
+    d = fishing_deps(f_latest_duel=AsyncMock(return_value=LatestDuel(duel=duel("active"))))
+    p = press(Key("fish", "dcast", None, "d1"), d, user_id=2)
+
+    await Router.handlers[("fish", "dcast")](p)
+    await asyncio.sleep(0)
+
+    p.interaction.response.send_message.assert_awaited_once()
+    d.fishing.cast.assert_awaited_once()

@@ -6,7 +6,8 @@ import pytest
 
 from azit_bot.api import ApiError, AzitClient, CheckinOdds, CoinflipOdds, GameOdds
 from azit_bot.fishing_api import EnhanceInfo, FishingApi, FishingOdds, GradeOdds, SaleTierInfo
-from azit_bot.help import SECTIONS, Help, section_card
+from azit_bot.help import SECTIONS, section_card
+from azit_bot.help import odds as help_odds
 from azit_bot.odds_text import checkin_odds_line, format_ppm, odds_card
 
 KEY = "k" * 32
@@ -90,11 +91,10 @@ async def test_odds_requests() -> None:
 
 async def test_help_odds_skips_the_part_that_failed() -> None:
     api = SimpleNamespace(odds=AsyncMock(side_effect=ApiError("UNAVAILABLE", "x")))
-    fishing = SimpleNamespace(fishing=SimpleNamespace(odds=AsyncMock(return_value=FISHING)))
-    fishing.money = money
-    cog = Help(api, fishing)  # type: ignore[arg-type]
+    fishing = SimpleNamespace(odds=AsyncMock(return_value=FISHING))
+    deps = SimpleNamespace(api=api, fishing=fishing, money=money)
 
-    body = (await cog.odds(USER)).body
+    body = (await help_odds(deps, USER)).body  # type: ignore[arg-type]
 
     assert body is not None
     assert "출석" not in body
