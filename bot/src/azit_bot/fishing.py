@@ -8,7 +8,15 @@ from discord.ext import commands
 
 from azit_bot.api import ApiError
 from azit_bot.currency import Currency
-from azit_bot.fishing_api import Duel, FishingApi, LatestDuel, SellTarget, Today
+from azit_bot.fishing_api import (
+    Cast,
+    Duel,
+    FishingApi,
+    LatestDuel,
+    Reel,
+    SellTarget,
+    Today,
+)
 from azit_bot.fishing_text import (
     format_aquarium,
     format_dex,
@@ -16,23 +24,36 @@ from azit_bot.fishing_text import (
     format_enhancement,
     format_length,
     format_ranking,
-    format_reel,
     format_sale,
     format_spots,
     format_storage,
     parse_stack_value,
+    reel_card,
     species_label,
     stack_value,
+)
+from azit_bot.ui import (
+    ACCENT_DANGER,
+    ACCENT_SUCCESS,
+    ACCENT_WATER,
+    Card,
+    OwnedLayoutView,
+    card_view,
+    container,
+    send_error,
 )
 
 # 입질 뒤 이 시간 안에 아무도 누르지 않으면 봇이 대신 챔질해서 판을 끝냅니다.
 REEL_TIMEOUT = 60.0
+# 결과 카드의 버튼은 이 시간이 지나면 사라집니다.
+RESULT_TIMEOUT = 180.0
 AUTOCOMPLETE_LIMIT = 25
 NO_MENTIONS = discord.AllowedMentions.none()
-NOT_YOURS_MESSAGE = "다른 사람의 낚싯대입니다."
 
 _ = app_commands.locale_str
 log = logging.getLogger(__name__)
+
+type Editable = discord.InteractionMessage | discord.WebhookMessage
 
 
 class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("Go fishing")):
@@ -47,23 +68,34 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
     @app_commands.describe(spot=_("Fishing spot"))
     @app_commands.rename(spot=_("spot"))
     async def start(self, interaction: discord.Interaction, spot: str | None = None) -> None:
+        await self.run_cast(interaction, spot, followup=False)
+
+    async def run_cast(
+        self, interaction: discord.Interaction, spot: str | None, *, followup: bool
+    ) -> None:
+        """찌를 던지고 입질이 오면 화면을 바꿉니다. `followup`이면 새 메시지로 보냅니다."""
         user = interaction.user.id
         try:
             cast = await self.fishing.cast(user, str(interaction.id), spot)
         except ApiError as err:
-            await interaction.response.send_message(err.message, ephemeral=True)
+            if followup:
+                await interaction.followup.send(err.message, ephemeral=True)
+            else:
+                await send_error(interaction, err.message)
             return
-        view = CastView(self, user, cast.cast_id, timeout=cast.wait_ms / 1000 + REEL_TIMEOUT)
-        intro = f"🎣 {cast.spot_name}에 찌를 던졌습니다. (낚싯대 +{cast.rod_level})"
-        if cast.rod_granted:
-            intro += "\n처음 낚시라 +0 낚싯대를 받았습니다."
-        await interaction.response.send_message(f"{intro}\n입질을 기다리는 중...", view=view)
-        view.message = await interaction.original_response()
+        view = CastView(self, interaction.user, cast, spot)
+        if followup:
+            view.message = await interaction.followup.send(
+                view=view, wait=True, allowed_mentions=NO_MENTIONS
+            )
+        else:
+            await interaction.response.send_message(view=view, allowed_mentions=NO_MENTIONS)
+            view.message = await interaction.original_response()
 
         await asyncio.sleep(cast.wait_ms / 1000)
         if view.is_finished():
             return
-        await view.message.edit(content=f"{intro}\n❗ **입질이 왔습니다! 지금 챔질하세요!**")
+        await view.show_bite()
         try:
             await self.fishing.shown(user, cast.cast_id)
         except ApiError as err:
@@ -397,48 +429,192 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         ][:AUTOCOMPLETE_LIMIT]
 
 
-class CastView(discord.ui.View):
-    """챔질 버튼"""
+class CastView(OwnedLayoutView):
+    """찌를 던진 뒤 입질을 기다리는 화면"""
 
-    def __init__(self, cog: Fishing, user_id: int, cast_id: str, *, timeout: float) -> None:
-        super().__init__(timeout=timeout)
+    def __init__(
+        self, cog: Fishing, angler: discord.User | discord.Member, cast: Cast, spot: str | None
+    ) -> None:
+        super().__init__(angler.id, timeout=cast.wait_ms / 1000 + REEL_TIMEOUT)
         self.cog = cog
-        self.user_id = user_id
-        self.cast_id = cast_id
-        self.message: discord.InteractionMessage | None = None
+        self.angler = angler
+        self.cast = cast
+        self.spot = spot
+        self.bitten = False
+        self.message: Editable | None = None
+        self.render()
 
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.user_id:
-            await interaction.response.send_message(NOT_YOURS_MESSAGE, ephemeral=True)
-            return False
-        return True
+    def render(self) -> None:
+        if self.bitten:
+            card = Card(
+                "❗ 입질이 왔습니다!",
+                "찌가 쑥 들어갔습니다. 지금 챔질하세요!",
+                ACCENT_SUCCESS,
+                self.footer(),
+            )
+            button = discord.ui.Button(label="챔질!", emoji="🎣", style=discord.ButtonStyle.success)
+        else:
+            body = "찌가 물 위에 떠 있습니다..."
+            if self.cast.rod_granted:
+                body += "\n처음 낚시라 +0 낚싯대를 받았습니다."
+            card = Card(f"🌊 {self.cast.spot_name}", body, ACCENT_WATER, self.footer())
+            button = discord.ui.Button(
+                label="낚싯대 들기", emoji="🎣", style=discord.ButtonStyle.secondary
+            )
+        button.callback = self.reel
+        self.clear_items()
+        self.add_item(container(card, discord.ui.ActionRow(button)))
 
-    @discord.ui.button(label="챔질!", style=discord.ButtonStyle.primary, emoji="🎣")
-    async def reel(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+    def footer(self) -> str:
+        return (
+            f"{self.angler.display_name}님의 낚싯대 +{self.cast.rod_level}"
+            " · 너무 일찍 들면 물고기가 달아나요"
+        )
+
+    async def show_bite(self) -> None:
+        if self.message is None:
+            return
+        self.bitten = True
+        self.render()
+        await self.message.edit(view=self)
+
+    async def reel(self, interaction: discord.Interaction) -> None:
         self.stop()
         try:
-            result = await self.cog.fishing.reel(self.user_id, str(interaction.id), self.cast_id)
-            await self.cog.currency.refresh(self.user_id)
+            result = await self.cog.fishing.reel(
+                self.owner_id, str(interaction.id), self.cast.cast_id
+            )
+            await self.cog.currency.refresh(self.owner_id)
         except ApiError as err:
-            await interaction.response.edit_message(content=err.message, view=None)
+            await interaction.response.edit_message(view=self.error_view(err.message))
             return
-        await interaction.response.edit_message(
-            content=format_reel(result, self.cog.money),
-            view=None,
-            allowed_mentions=NO_MENTIONS,
-        )
+        view = ResultView(self.cog, self.angler, self.cast, self.spot, result)
+        await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
+        view.message = await interaction.original_response()
 
     async def on_timeout(self) -> None:
         if self.message is None:
             return
         try:
             result = await self.cog.fishing.reel(
-                self.user_id, f"timeout-{self.cast_id}", self.cast_id
+                self.owner_id, f"timeout-{self.cast.cast_id}", self.cast.cast_id
             )
-            content = format_reel(result, self.cog.money)
         except ApiError as err:
-            content = err.message
-        await self.message.edit(content=content, view=None, allowed_mentions=NO_MENTIONS)
+            await self.message.edit(view=self.error_view(err.message))
+            return
+        view = ResultView(self.cog, self.angler, self.cast, self.spot, result)
+        view.message = self.message
+        await self.message.edit(view=view, allowed_mentions=NO_MENTIONS)
+
+    def error_view(self, message: str) -> discord.ui.LayoutView:
+        return card_view(Card("⚠️ 낚시를 마치지 못했습니다", message, ACCENT_DANGER, self.footer()))
+
+
+class ResultView(OwnedLayoutView):
+    """챔질 결과와 다시 던지기·팔기·수족관 버튼"""
+
+    def __init__(
+        self,
+        cog: Fishing,
+        angler: discord.User | discord.Member,
+        cast: Cast,
+        spot: str | None,
+        result: Reel,
+    ) -> None:
+        super().__init__(angler.id, timeout=RESULT_TIMEOUT)
+        self.cog = cog
+        self.angler = angler
+        self.spot = spot
+        self.card = reel_card(result, cog.money, angler.display_name, cast.spot_name)
+        self.fish = result.fish if result.outcome == "caught" else None
+        self.notes: list[str] = []
+        self.recast_used = False
+        self.message: Editable | None = None
+        self.render(buttons=True)
+
+    def render(self, *, buttons: bool) -> None:
+        extra: list[discord.ui.Item] = [discord.ui.TextDisplay(n) for n in self.notes]
+        if buttons:
+            extra.append(self.button_row())
+        self.clear_items()
+        self.add_item(container(self.card, *extra))
+
+    def button_row(self) -> discord.ui.ActionRow:
+        recast = discord.ui.Button(
+            label="다시 던지기",
+            emoji="🎣",
+            style=discord.ButtonStyle.primary,
+            disabled=self.recast_used,
+        )
+        recast.callback = self.recast
+        row: discord.ui.ActionRow = discord.ui.ActionRow(recast)
+        if self.fish is not None:
+            sell = discord.ui.Button(label="팔기", emoji="💰", style=discord.ButtonStyle.success)
+            sell.callback = self.sell
+            keep = discord.ui.Button(
+                label="수족관에 넣기", emoji="🐠", style=discord.ButtonStyle.secondary
+            )
+            keep.callback = self.keep
+            row.add_item(sell)
+            row.add_item(keep)
+        return row
+
+    async def recast(self, interaction: discord.Interaction) -> None:
+        self.recast_used = True
+        self.render(buttons=True)
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
+        await self.cog.run_cast(interaction, self.spot, followup=True)
+
+    async def sell(self, interaction: discord.Interaction) -> None:
+        fish = self.fish
+        if fish is None:
+            return
+        target: SellTarget = {
+            "kind": "stack",
+            "species_id": fish.species.id,
+            "length": fish.length,
+            "quantity": 1,
+        }
+        try:
+            sale = await self.cog.fishing.sell(self.owner_id, str(interaction.id), target)
+            await self.cog.currency.refresh(self.owner_id)
+        except ApiError as err:
+            await send_error(interaction, err.message)
+            return
+        money = self.cog.money
+        await self.settle(
+            interaction,
+            f"💰 **{money(sale.payout)}**에 팔았습니다. (잔액 {money(sale.balance)})",
+        )
+
+    async def keep(self, interaction: discord.Interaction) -> None:
+        fish = self.fish
+        if fish is None:
+            return
+        try:
+            slot = await self.cog.fishing.put_in_aquarium(
+                self.owner_id, str(interaction.id), fish.species.id, fish.length
+            )
+        except ApiError as err:
+            await send_error(interaction, err.message)
+            return
+        await self.settle(interaction, f"🐠 수족관에 넣었습니다. (`#{slot.id}`)")
+
+    async def settle(self, interaction: discord.Interaction, note: str) -> None:
+        """물고기를 처분했으니 팔기·수족관 버튼을 없앱니다."""
+        self.fish = None
+        self.notes.append(note)
+        self.render(buttons=True)
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
+
+    async def on_timeout(self) -> None:
+        if self.message is None:
+            return
+        self.render(buttons=False)
+        try:
+            await self.message.edit(view=self, allowed_mentions=NO_MENTIONS)
+        except discord.HTTPException as err:
+            log.warning("failed to close fishing result: %s", err.status)
 
 
 class DuelView(discord.ui.View):

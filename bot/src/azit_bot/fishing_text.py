@@ -1,8 +1,11 @@
 import re
 from collections.abc import Callable
 
+import discord
+
 from azit_bot.fishing_api import (
     Aquarium,
+    CaughtFish,
     Dex,
     Duel,
     Enhancement,
@@ -14,6 +17,7 @@ from azit_bot.fishing_api import (
     Stack,
     Storage,
 )
+from azit_bot.ui import ACCENT_DANGER, ACCENT_MUTED, Card
 
 type Money = Callable[[int], str]
 
@@ -33,11 +37,35 @@ DUEL_STATUS_LABELS = {
     "expired": "수락 시간 지남",
 }
 BPS_SCALE = 10_000
+GRADE_ACCENTS = {
+    "common": discord.Colour.light_grey(),
+    "uncommon": discord.Colour.green(),
+    "rare": discord.Colour.blue(),
+    "epic": discord.Colour.purple(),
+    "legendary": discord.Colour.gold(),
+    "mythic": discord.Colour.red(),
+}
+GRADE_EMOJIS = {
+    "common": "🐟",
+    "uncommon": "🐟",
+    "rare": "🐠",
+    "epic": "🐡",
+    "legendary": "🦈",
+    "mythic": "🐉",
+}
+# 이 등급부터는 결과 카드를 크게 보여 줍니다.
+LARGE_GRADES = frozenset({"epic", "legendary", "mythic"})
+MM_PER_M = 1_000
+MM_PER_KM = 1_000_000
 
 
 def format_length(length: int) -> str:
-    """0.1cm 단위 길이를 표시합니다. (예: 123 → 12.3cm)"""
-    return f"{length // 10:,}.{length % 10}cm"
+    """0.1cm 단위 길이를 표시합니다. (예: 123 → 12.3cm, 12345 → 12.34m, 12345678 → 1.23km)"""
+    if length < MM_PER_M:
+        return f"{length // 10:,}.{length % 10}cm"
+    if length < MM_PER_KM:
+        return _hundredths(length // 10, "m")
+    return _hundredths(length // (MM_PER_KM // 100), "km")
 
 
 def species_label(species: Species) -> str:
@@ -61,35 +89,74 @@ def parse_stack_value(text: str) -> tuple[int, int] | None:
     return int(match.group(1)), int(match.group(2))
 
 
-def format_reel(reel: Reel, money: Money) -> str:
-    """챔질 결과를 표시합니다."""
+def reel_card(reel: Reel, money: Money, angler: str, spot: str) -> Card:
+    """챔질 결과 카드를 만듭니다."""
     if reel.outcome == "too_early":
-        return "🎣 너무 일찍 챔질해서 물고기가 달아났습니다."
+        return Card(
+            "💨 너무 일찍 들어 올렸습니다",
+            "찌가 움직이기도 전에 낚싯대를 들어서 물고기가 달아났습니다.",
+            ACCENT_DANGER,
+            f"{angler}님의 낚시 · {spot}",
+        )
     if reel.outcome == "missed" or reel.fish is None:
-        return "🎣 놓쳤습니다... 입질이 오면 바로 챔질해 보세요."
+        return Card(
+            "🫧 놓쳤습니다...",
+            "입질이 오면 바로 챔질해 보세요.",
+            ACCENT_DANGER,
+            f"{angler}님의 낚시 · {spot}",
+        )
     fish = reel.fish
-    lines = [
-        f"🎣 **{species_label(fish.species)}** {format_length(fish.length)}을(를) 낚았습니다! "
-        f"(가치 {money(fish.value)})"
-    ]
+    junk = fish.species.is_junk
+    footer = f"{angler}님이 {spot}에서 낚았습니다"
+    if reel.balance is not None:
+        footer += f" · 잔액 {money(reel.balance)}"
+    return Card(
+        f"{fish_emoji(fish)} {fish_name(fish)}",
+        catch_body(reel, fish, money),
+        ACCENT_MUTED if junk else GRADE_ACCENTS[fish.species.grade],
+        footer,
+        large=fish.announce or (not junk and fish.species.grade in LARGE_GRADES),
+    )
+
+
+def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
+    """잡은 물고기의 설명, 길이·가치·등급, 보너스 소식을 적습니다."""
+    parts: list[str] = []
+    if fish.species.description:
+        parts.append("\n".join(f"> {line}" for line in fish.species.description.splitlines()))
+    stats = f"**길이** {format_length(fish.length)}　**가치** {money(fish.value)}"
+    if not fish.species.is_junk:
+        stats += f"　**등급** {GRADE_LABELS[fish.species.grade]}"
+    parts.append(stats)
+    news: list[str] = []
     if fish.first_catch:
-        lines.append(f"📖 처음 잡은 어종입니다! 보너스 {money(fish.first_catch_bonus)}")
+        news.append(f"📖 처음 잡은 어종입니다! 보너스 **{money(fish.first_catch_bonus)}**")
     if fish.server_record:
-        lines.append("🏆 서버 최고 기록입니다!")
+        news.append("🏆 서버 최고 기록입니다!")
     elif fish.personal_record:
-        lines.append("📏 내 최고 기록입니다!")
+        news.append("📏 내 최고 기록입니다!")
     if fish.todays_fish_bonus > 0:
-        lines.append(f"🌟 오늘의 물고기! 보너스 {money(fish.todays_fish_bonus)}")
+        news.append(f"🌟 오늘의 물고기! 보너스 **{money(fish.todays_fish_bonus)}**")
     if reel.bottle is not None:
         bottle = reel.bottle
-        lines.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌습니다: “{bottle.message}”")
+        news.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌습니다.")
+        news.append("\n".join(f"> {line}" for line in bottle.message.splitlines()))
         if bottle.gift > 0:
-            lines.append(f"🎁 병 안에 {money(bottle.gift)}이 들어 있었습니다.")
+            news.append(f"🎁 병 안에 **{money(bottle.gift)}**이 들어 있었습니다.")
     if reel.duel_id is not None:
-        lines.append("⚔️ 대결 점수에 반영되었습니다.")
-    if reel.balance is not None:
-        lines.append(f"(잔액: {money(reel.balance)})")
-    return "\n".join(lines)
+        news.append("⚔️ 대결 점수에 반영되었습니다.")
+    if news:
+        parts.append("\n".join(news))
+    return "\n\n".join(parts)
+
+
+def fish_name(fish: CaughtFish) -> str:
+    variant = " ✨" if fish.species.is_variant else ""
+    return f"{fish.species.name}{variant}"
+
+
+def fish_emoji(fish: CaughtFish) -> str:
+    return "🥾" if fish.species.is_junk else GRADE_EMOJIS[fish.species.grade]
 
 
 def format_storage(storage: Storage, money: Money) -> str:
@@ -198,3 +265,11 @@ def format_bps(bps: int) -> str:
     """bps를 백분율로 표시합니다. (예: 2550 → 25.5%)"""
     whole, rest = divmod(bps, 100)
     return f"{whole}%" if rest == 0 else f"{whole}.{rest:02d}".rstrip("0") + "%"
+
+
+def _hundredths(value: int, unit: str) -> str:
+    """100분의 1 단위 값을 소수 둘째 자리까지 표시하고 뒤의 0은 뺍니다."""
+    whole, rest = divmod(value, 100)
+    if rest == 0:
+        return f"{whole:,}{unit}"
+    return f"{whole:,}.{rest:02d}".rstrip("0") + unit
