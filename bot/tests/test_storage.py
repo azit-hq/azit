@@ -195,6 +195,7 @@ async def test_storage_view_offers_filters_species_and_navigation() -> None:
         "전부 팔기 6,660톨",
         "보관함 업그레이드 1,000톨",
         "낚싯대 강화",
+        "낚시 홈",
         "도감",
         "수족관",
         "확률",
