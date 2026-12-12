@@ -9,9 +9,11 @@ from azit_bot.api import ApiError
 from azit_bot.fishing_api import (
     Aquarium,
     Cast,
+    CaughtFish,
     Dex,
     Duel,
     Reel,
+    SellPreview,
     SellTarget,
     Spots,
 )
@@ -27,6 +29,7 @@ from azit_bot.fishing_text import (
     spot_line,
     stack_emoji,
 )
+from azit_bot.sale_text import is_discounted, sale_confirm_text
 from azit_bot.ui import (
     ACCENT_DANGER,
     ACCENT_SUCCESS,
@@ -177,6 +180,8 @@ class ResultView(OwnedLayoutView):
         self.spot = spot
         self.card = reel_card(result, cog.money, angler.display_name, cast.spot_name)
         self.fish = result.fish if result.outcome == "caught" else None
+        # 판매가가 깎일 때 한 번 더 묻는 동안의 미리보기
+        self.pending: SellPreview | None = None
         self.notes: list[str] = []
         self.recast_used = False
         self.message: Editable | None = None
@@ -184,10 +189,24 @@ class ResultView(OwnedLayoutView):
 
     def render(self, *, buttons: bool) -> None:
         extra: list[discord.ui.Item] = [discord.ui.TextDisplay(n) for n in self.notes]
-        if buttons:
+        if buttons and self.pending is not None:
+            extra.append(discord.ui.TextDisplay(sale_confirm_text(self.pending, self.cog.money)))
+            extra.append(self.confirm_row(self.pending))
+        elif buttons:
             extra.append(self.button_row())
         self.clear_items()
         self.add_item(container(self.card, *extra))
+
+    def confirm_row(self, preview: SellPreview) -> discord.ui.ActionRow:
+        confirm = discord.ui.Button(
+            label=f"그래도 팔기 {self.cog.money(preview.payout)}",
+            emoji="💰",
+            style=discord.ButtonStyle.danger,
+        )
+        confirm.callback = self.sell_confirmed
+        cancel = discord.ui.Button(label="취소", style=discord.ButtonStyle.secondary)
+        cancel.callback = self.cancel_sell
+        return discord.ui.ActionRow(confirm, cancel)
 
     def button_row(self) -> discord.ui.ActionRow:
         recast = discord.ui.Button(
@@ -229,20 +248,50 @@ class ResultView(OwnedLayoutView):
         await self.exclusive(recast)
 
     async def sell(self, interaction: discord.Interaction) -> None:
-        await self.exclusive(lambda: self.sell_fish(interaction))
+        await self.exclusive(lambda: self.check_sale(interaction))
 
-    async def sell_fish(self, interaction: discord.Interaction) -> None:
+    async def check_sale(self, interaction: discord.Interaction) -> None:
+        """지금 값을 다시 봅니다. 낚은 뒤 다른 판매로 값이 깎였으면 한 번 더 묻습니다."""
         fish = self.fish
         if fish is None:
             return
-        target: SellTarget = {
+        try:
+            preview = await self.cog.fishing.preview_sell(self.owner_id, [self.sell_target(fish)])
+        except ApiError as err:
+            await send_error(interaction, err.message)
+            return
+        if not is_discounted(preview.parts):
+            await self.sell_fish(interaction)
+            return
+        self.pending = preview
+        self.render(buttons=True)
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
+
+    def sell_target(self, fish: CaughtFish) -> SellTarget:
+        return {
             "kind": "stack",
             "species_id": fish.species.id,
             "length": fish.length,
             "quantity": 1,
         }
+
+    async def sell_confirmed(self, interaction: discord.Interaction) -> None:
+        self.pending = None
+        await self.exclusive(lambda: self.sell_fish(interaction))
+
+    async def cancel_sell(self, interaction: discord.Interaction) -> None:
+        self.pending = None
+        self.render(buttons=True)
+        await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
+
+    async def sell_fish(self, interaction: discord.Interaction) -> None:
+        fish = self.fish
+        if fish is None:
+            return
         try:
-            sale = await self.cog.fishing.sell(self.owner_id, str(interaction.id), target)
+            sale = await self.cog.fishing.sell(
+                self.owner_id, str(interaction.id), self.sell_target(fish)
+            )
             await self.cog.currency.refresh(self.owner_id)
         except ApiError as err:
             await send_error(interaction, err.message)

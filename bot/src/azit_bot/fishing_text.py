@@ -1,5 +1,4 @@
 import re
-from collections.abc import Callable
 
 import discord
 
@@ -18,6 +17,14 @@ from azit_bot.fishing_api import (
     Stack,
     Upgrade,
 )
+from azit_bot.sale_text import (
+    FULL_BPS,
+    Money,
+    discount_reason,
+    format_bps,
+    is_discounted,
+    reset_text,
+)
 from azit_bot.ui import (
     ACCENT_DANGER,
     ACCENT_GOLD,
@@ -27,8 +34,6 @@ from azit_bot.ui import (
     ACCENT_WATER,
     Card,
 )
-
-type Money = Callable[[int], str]
 
 GRADE_LABELS = {
     "common": "일반",
@@ -155,8 +160,10 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
         stats += f"　**등급** {GRADE_LABELS[fish.species.grade]}"
     if not fish.species.steals and fish.value > 0:
         stats += f"\n💰 **지금 팔면 {money(fish.sale_value)}**"
-        if fish.sale_value < fish.value:
-            stats += "\n-# 오늘 많이 팔아서 가치보다 적게 받습니다. 내일이면 제값을 받아요."
+        if is_discounted(fish.sale_parts):
+            sale = reel.sale
+            reason = discount_reason(fish.sale_parts, sale.sold_today, sale.tiers, money)
+            stats += f"\n-# {reason} · {reset_text(sale)}"
     parts.append(stats)
     news: list[str] = []
     if fish.species.steals:
@@ -194,14 +201,22 @@ def fish_emoji(fish: CaughtFish) -> str:
     return stack_emoji(fish.species)
 
 
-def format_sale(sale: Sale, money: Money) -> str:
-    discount = ""
-    if sale.payout < sale.raw:
-        discount = f" (오늘 많이 팔아서 {money(sale.raw)} → {money(sale.payout)})"
-    return (
-        f"💰 물고기 {sale.sold:,}마리를 {money(sale.payout)}에 팔았습니다.{discount} "
+def format_sale(sale: Sale, money: Money, name: str = "물고기") -> str:
+    """받은 금액을 먼저 쓰고, 체감이 붙었으면 까닭과 다음 판매 비율을 덧붙입니다."""
+    text = (
+        f"💰 {name} {sale.sold:,}마리를 **{money(sale.payout)}**에 팔았습니다. "
         f"(잔액: {money(sale.balance)})"
     )
+    if is_discounted(sale.parts):
+        sold_before = sale.sale.sold_today - sale.raw
+        reason = discount_reason(sale.parts, sold_before, sale.sale.tiers, money)
+        text += f"\n-# 가치 {money(sale.raw)} · {reason}"
+    if sale.sale.current_bps < FULL_BPS:
+        text += (
+            f"\n-# 다음 판매부터 {format_bps(sale.sale.current_bps)}만 받아요 · "
+            f"{reset_text(sale.sale)}"
+        )
+    return text
 
 
 def format_enhancement(result: Enhancement, money: Money) -> str:
@@ -314,12 +329,6 @@ def duel_card(duel: Duel, money: Money, note: str | None = None) -> Card:
 
 def stack_emoji(species: Species) -> str:
     return "🥾" if species.is_junk else GRADE_EMOJIS[species.grade]
-
-
-def format_bps(bps: int) -> str:
-    """bps를 백분율로 표시합니다. (예: 2550 → 25.5%)"""
-    whole, rest = divmod(bps, 100)
-    return f"{whole}%" if rest == 0 else f"{whole}.{rest:02d}".rstrip("0") + "%"
 
 
 def _hundredths(value: int, unit: str) -> str:

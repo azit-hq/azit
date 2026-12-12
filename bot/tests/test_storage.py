@@ -2,9 +2,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import discord
+from sale_status import full, sale_status
 
 from azit_bot.api import InventoryEntry, ItemInfo
-from azit_bot.fishing_api import Sale, Species, Stack, Storage
+from azit_bot.fishing_api import Sale, SalePart, SellPreview, Species, Stack, Storage
 from azit_bot.storage_text import (
     GROUP_PAGE_SIZE,
     arrange,
@@ -70,8 +71,9 @@ def storage(rows: list[Stack] | None = None) -> Storage:
         next_upgrade_cost=1000,
         rod_level=3,
         next_enhance=None,
-        sold_today=0,
+        sale=sale_status(),
         sell_all_value=6660,
+        sell_all_parts=full(6660),
         stacks=rows,
     )
 
@@ -113,7 +115,9 @@ def test_storage_card_pages_and_summarizes() -> None:
     assert page_count(groups) == 2
     assert card.body is not None
     assert card.body.count("· 지금 팔면") == 3
-    assert "**지금 전부 팔면** 6,660톨" in card.body
+    assert "💰 **지금 전부 팔면 6,660톨**" in card.body
+    assert "📊 오늘 판매 **0톨**" in card.body
+    assert "넘게 팔아서" not in card.body
     assert card.footer == "전체 · 2/2쪽 · 13종"
 
 
@@ -220,11 +224,13 @@ async def test_storage_view_asks_before_selling_everything() -> None:
 
     await view.ask_sell_all(redraw_interaction())  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)][:2] == ["정말 전부 팔기", "취소"]
+    assert [b.label for b in buttons(view)][:2] == ["정말 전부 팔기 6,660톨", "취소"]
 
 
 async def test_storage_view_sells_a_species_by_length() -> None:
-    sale = Sale(sold=2, raw=4800, payout=4800, balance=9000, sold_today=4800)
+    sale = Sale(
+        sold=2, raw=4800, payout=4800, balance=9000, parts=full(4800), sale=sale_status(4800)
+    )
     sell = AsyncMock(return_value=sale)
     view = StorageView(storage_cog(sell), ANGLER, storage())  # type: ignore[arg-type]
     view.species_id = 1
@@ -233,5 +239,49 @@ async def test_storage_view_sells_a_species_by_length() -> None:
 
     assert [call.args[1] for call in sell.await_args_list] == ["99-0", "99-1"]
     assert [call.args[2]["quantity"] for call in sell.await_args_list] == [1, 1]
-    assert note == "💰 방어 [영웅] 4마리를 9,600톨에 팔았습니다. (잔액: 9,000톨)"
+    assert note == "💰 방어 [영웅] 4마리를 **9,600톨**에 팔았습니다. (잔액: 9,000톨)"
     assert view.species_id == 1
+
+
+def test_storage_card_explains_discount_for_selling_everything() -> None:
+    discounted = storage().model_copy(
+        update={
+            "sale": sale_status(7_000, 5_000),
+            "sell_all_value": 3330,
+            "sell_all_parts": [SalePart(raw=6660, bps=5_000)],
+        }
+    )
+    groups = arrange(group_stacks(discounted.stacks), "all", "value")
+
+    body = storage_card(discounted, groups, money, "시우").body
+
+    assert body is not None
+    assert (
+        "💰 **지금 전부 팔면 3,330톨**\n-# 가치 6,660톨 · 오늘 6,000톨 넘게 팔아서 50%만 받아요"
+        in body
+    )
+
+
+async def test_storage_view_asks_again_before_a_discounted_species_sale() -> None:
+    preview = SellPreview(
+        raw=4800,
+        payout=2400,
+        parts=[SalePart(raw=4800, bps=5_000)],
+        sale=sale_status(7_000, 5_000),
+    )
+    sell = AsyncMock()
+    shop = storage_cog(sell)
+    shop.fishing.preview_sell = AsyncMock(return_value=preview)
+    view = StorageView(shop, ANGLER, storage())  # type: ignore[arg-type]
+    view.species_id = 1
+
+    await view.check_group_sale(redraw_interaction(), keep_longest=True)  # type: ignore[arg-type]
+
+    sell.assert_not_awaited()
+    items = shop.fishing.preview_sell.await_args.args[1]
+    assert [item["quantity"] for item in items] == [1, 1]
+    assert [b.label for b in buttons(view)][:2] == ["그래도 팔기 2,400톨", "취소"]
+
+    await view.cancel_group_sale(redraw_interaction())  # type: ignore[arg-type]
+
+    assert view.pending is None

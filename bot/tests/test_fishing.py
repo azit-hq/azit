@@ -2,6 +2,7 @@ import json
 
 import httpx
 import pytest
+from sale_status import full, sale_status
 
 from azit_bot.api import ApiError, AzitClient
 from azit_bot.fishing_api import (
@@ -16,6 +17,7 @@ from azit_bot.fishing_api import (
     RankingEntry,
     Reel,
     Sale,
+    SalePart,
     Species,
 )
 from azit_bot.fishing_text import (
@@ -153,8 +155,12 @@ def test_parse_stack_value(text: str, expected: tuple[int, int] | None) -> None:
 
 
 def test_reel_card_for_misses() -> None:
-    early = Reel(outcome="too_early", fish=None, bottle=None, duel_id=None, balance=None)
-    missed = Reel(outcome="missed", fish=None, bottle=None, duel_id=None, balance=None)
+    early = Reel(
+        sale=sale_status(), outcome="too_early", fish=None, bottle=None, duel_id=None, balance=None
+    )
+    missed = Reel(
+        sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id=None, balance=None
+    )
 
     early_card = reel_card(early, money, "시우", "강")
     missed_card = reel_card(missed, money, "시우", "강")
@@ -175,6 +181,7 @@ def caught(**overrides: object) -> CaughtFish:
         "first_catch_bonus": 250,
         "todays_fish_bonus": 0,
         "sale_value": 50,
+        "sale_parts": [{"raw": 50, "bps": 10_000}],
         "announce": False,
     }
     fields.update(overrides)
@@ -182,7 +189,9 @@ def caught(**overrides: object) -> CaughtFish:
 
 
 def test_reel_card_for_catch() -> None:
-    reel = Reel(outcome="caught", fish=caught(), bottle=None, duel_id=None, balance=300)
+    reel = Reel(
+        sale=sale_status(), outcome="caught", fish=caught(), bottle=None, duel_id=None, balance=300
+    )
 
     card = reel_card(reel, money, "시우", "강")
 
@@ -197,14 +206,15 @@ def test_reel_card_for_catch() -> None:
     assert "내 최고 기록" not in card.body
     assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 300톨"
     assert "지금 팔면 50톨" in card.body
-    assert "오늘 많이 팔아서" not in card.body
+    assert "넘게 팔아서" not in card.body
     assert not card.large
 
 
 def test_reel_card_warns_when_sale_is_diminished() -> None:
     reel = Reel(
+        sale=sale_status(7000, 5_000),
         outcome="caught",
-        fish=caught(value=1000, sale_value=500),
+        fish=caught(value=1000, sale_value=500, sale_parts=[{"raw": 1000, "bps": 5_000}]),
         bottle=None,
         duel_id=None,
         balance=None,
@@ -215,7 +225,8 @@ def test_reel_card_warns_when_sale_is_diminished() -> None:
     assert body is not None
     assert "**가치** 1,000톨" in body
     assert "지금 팔면 500톨" in body
-    assert "오늘 많이 팔아서" in body
+    assert "오늘 6,000톨 넘게 팔아서 50%만 받아요" in body
+    assert "<t:" in body
 
 
 def test_reel_card_is_large_for_high_grades_and_announcements() -> None:
@@ -223,13 +234,17 @@ def test_reel_card_is_large_for_high_grades_and_announcements() -> None:
     announced = caught(announce=True)
 
     for fish in (legendary, announced):
-        reel = Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None)
+        reel = Reel(
+            sale=sale_status(), outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None
+        )
         assert reel_card(reel, money, "시우", "강").large
 
 
 def test_reel_card_for_junk_hides_grade() -> None:
     junk = caught(species=species(name="장화", grade="epic", is_junk=True, description=""))
-    reel = Reel(outcome="caught", fish=junk, bottle=None, duel_id=None, balance=None)
+    reel = Reel(
+        sale=sale_status(), outcome="caught", fish=junk, bottle=None, duel_id=None, balance=None
+    )
 
     card = reel_card(reel, money, "시우", "강")
 
@@ -242,6 +257,7 @@ def test_reel_card_for_junk_hides_grade() -> None:
 def test_reel_card_for_thief_shows_stolen_rice() -> None:
     thief = species(name="성마이너스", grade="common", steals=True)
     reel = Reel(
+        sale=sale_status(),
         outcome="caught",
         fish=caught(species=thief, value=0, stolen=300),
         bottle=None,
@@ -259,6 +275,7 @@ def test_reel_card_for_thief_shows_stolen_rice() -> None:
     assert card.footer == "시우님이 강에서 낚았습니다 · 잔액 700톨"
 
     broke = Reel(
+        sale=sale_status(),
         outcome="caught",
         fish=caught(species=thief, value=0, stolen=0),
         bottle=None,
@@ -271,7 +288,14 @@ def test_reel_card_for_thief_shows_stolen_rice() -> None:
 
 def test_reel_card_quotes_bottle_letter() -> None:
     bottle = Bottle(id=1, thrower_id="42", message="안녕\n잘 지내?", gift=100)
-    reel = Reel(outcome="caught", fish=caught(), bottle=bottle, duel_id=None, balance=None)
+    reel = Reel(
+        sale=sale_status(),
+        outcome="caught",
+        fish=caught(),
+        bottle=bottle,
+        duel_id=None,
+        balance=None,
+    )
 
     card = reel_card(reel, money, "시우", "강")
 
@@ -281,11 +305,21 @@ def test_reel_card_quotes_bottle_letter() -> None:
     assert "**100톨**" in card.body
 
 
-def test_format_sale_mentions_discount() -> None:
-    sale = Sale(sold=3, raw=1000, payout=800, balance=800, sold_today=1000)
-    assert "1,000톨 → 800톨" in format_sale(sale, money)
-    full = Sale(sold=1, raw=10, payout=10, balance=10, sold_today=10)
-    assert "→" not in format_sale(full, money)
+def test_format_sale_leads_with_payout_and_explains_tiers() -> None:
+    parts = [SalePart(raw=500, bps=10_000), SalePart(raw=500, bps=5_000)]
+    sale = Sale(
+        sold=3, raw=1000, payout=750, balance=800, parts=parts, sale=sale_status(6500, 5_000)
+    )
+
+    text = format_sale(sale, money)
+
+    assert text.startswith("💰 물고기 3마리를 **750톨**에 팔았습니다.")
+    assert "가치 1,000톨 · 판매 구간에 걸쳐 나눠 계산해요 (가치 500톨 100% + 500톨 50%)" in text
+    assert "다음 판매부터 50%만 받아요" in text
+    assert "→" not in text
+
+    plain = Sale(sold=1, raw=10, payout=10, balance=10, parts=full(10), sale=sale_status(10))
+    assert format_sale(plain, money) == "💰 물고기 1마리를 **10톨**에 팔았습니다. (잔액: 10톨)"
 
 
 @pytest.mark.parametrize(

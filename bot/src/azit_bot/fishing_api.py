@@ -43,6 +43,30 @@ class Shown(BaseModel):
     shown_at: datetime
 
 
+class SaleTierInfo(BaseModel):
+    """하루 판매 체감 구간"""
+
+    up_to: int | None
+    bps: int
+
+
+class SalePart(BaseModel):
+    """판매 가치 중 한 체감 구간에 들어간 몫"""
+
+    raw: int
+    bps: int
+
+
+class SaleStatus(BaseModel):
+    """오늘 판매 체감 상태"""
+
+    sold_today: int
+    # 다음에 파는 물고기가 받는 비율
+    current_bps: int
+    tiers: list[SaleTierInfo]
+    resets_at: datetime
+
+
 class CaughtFish(BaseModel):
     """낚아 올린 물고기"""
 
@@ -57,6 +81,7 @@ class CaughtFish(BaseModel):
     stolen: int = 0
     # 지금 이 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)
     sale_value: int
+    sale_parts: list[SalePart]
     announce: bool
 
 
@@ -77,6 +102,7 @@ class Reel(BaseModel):
     bottle: Bottle | None
     duel_id: str | None
     balance: int | None
+    sale: SaleStatus
 
 
 class Stack(BaseModel):
@@ -108,9 +134,10 @@ class Storage(BaseModel):
     next_upgrade_cost: int | None
     rod_level: int | None
     next_enhance: EnhanceInfo | None
-    sold_today: int
+    sale: SaleStatus
     # 지금 전부 팔면 받는 금액
     sell_all_value: int
+    sell_all_parts: list[SalePart]
     stacks: list[Stack]
 
 
@@ -121,7 +148,18 @@ class Sale(BaseModel):
     raw: int
     payout: int
     balance: int
-    sold_today: int
+    parts: list[SalePart]
+    # 판매 뒤 상태
+    sale: SaleStatus
+
+
+class SellPreview(BaseModel):
+    """지금 팔면 받는 금액 미리보기"""
+
+    raw: int
+    payout: int
+    parts: list[SalePart]
+    sale: SaleStatus
 
 
 class Upgrade(BaseModel):
@@ -262,13 +300,6 @@ class GradeOdds(BaseModel):
     ppm: int
 
 
-class SaleTierInfo(BaseModel):
-    """하루 판매 체감 구간"""
-
-    up_to: int | None
-    bps: int
-
-
 class FishingOdds(BaseModel):
     """낚시터와 내 낚싯대에 맞춘 확률 안내"""
 
@@ -308,6 +339,11 @@ class FishingApi:
     async def sell(self, user_id: int, key: str, target: SellTarget) -> Sale:
         return await self.api.request(
             Sale, "POST", "/v1/fishing/sell", user_id, idempotency_key=key, json=target
+        )
+
+    async def preview_sell(self, user_id: int, items: list[SellTarget]) -> SellPreview:
+        return await self.api.request(
+            SellPreview, "POST", "/v1/fishing/sell/preview", user_id, json={"items": items}
         )
 
     async def upgrade_storage(self, user_id: int, key: str) -> Upgrade:

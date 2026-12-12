@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import discord
+from sale_status import full, sale_status
 
 from azit_bot.fishing_api import (
     Aquarium,
@@ -12,6 +13,9 @@ from azit_bot.fishing_api import (
     Dex,
     DexEntry,
     Reel,
+    Sale,
+    SalePart,
+    SellPreview,
     Species,
     Spot,
     Spots,
@@ -67,9 +71,12 @@ def caught_reel() -> Reel:
         first_catch_bonus=0,
         todays_fish_bonus=0,
         sale_value=50,
+        sale_parts=full(50),
         announce=False,
     )
-    return Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None)
+    return Reel(
+        sale=sale_status(), outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None
+    )
 
 
 def buttons(view: discord.ui.LayoutView) -> list[discord.ui.Button]:
@@ -106,7 +113,9 @@ async def test_result_view_offers_sell_and_aquarium_for_a_catch() -> None:
 
 
 async def test_result_view_only_offers_recast_for_a_miss() -> None:
-    missed = Reel(outcome="missed", fish=None, bottle=None, duel_id=None, balance=None)
+    missed = Reel(
+        sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id=None, balance=None
+    )
     view = ResultView(cog(), ANGLER, cast(), None, missed)  # type: ignore[arg-type]
 
     assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
@@ -255,3 +264,46 @@ async def test_result_view_restores_recast_when_cast_fails() -> None:
     assert not buttons(view)[0].disabled
     assert not view.busy
     interaction.edit_original_response.assert_awaited_once()
+
+
+def preview(payout: int, parts: list[SalePart]) -> SellPreview:
+    raw = sum(part.raw for part in parts)
+    return SellPreview(raw=raw, payout=payout, parts=parts, sale=sale_status(7000, 5_000))
+
+
+async def test_result_view_asks_again_when_sale_is_discounted() -> None:
+    selling = cog()
+    selling.fishing = SimpleNamespace(
+        preview_sell=AsyncMock(return_value=preview(25, [SalePart(raw=50, bps=5_000)])),
+        sell=AsyncMock(),
+    )
+    view = ResultView(selling, ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+    interaction = SimpleNamespace(id=5, response=SimpleNamespace(edit_message=AsyncMock()))
+
+    await view.sell(interaction)  # type: ignore[arg-type]
+
+    selling.fishing.sell.assert_not_awaited()
+    assert [b.label for b in buttons(view)] == ["그래도 팔기 25톨", "취소"]
+    texts = [i.content for i in view.walk_children() if isinstance(i, discord.ui.TextDisplay)]
+    assert any("지금 팔면 **25톨**만 받아요" in t and "6,000톨 넘게 팔아서" in t for t in texts)
+
+    await view.cancel_sell(interaction)  # type: ignore[arg-type]
+
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "팔기", "수족관에 넣기", "확률"]
+
+
+async def test_result_view_sells_at_once_when_price_is_full() -> None:
+    sale = Sale(sold=1, raw=50, payout=50, balance=150, parts=full(50), sale=sale_status(50))
+    selling = cog()
+    selling.currency = SimpleNamespace(refresh=AsyncMock())
+    selling.fishing = SimpleNamespace(
+        preview_sell=AsyncMock(return_value=preview(50, full(50))),
+        sell=AsyncMock(return_value=sale),
+    )
+    view = ResultView(selling, ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+    interaction = SimpleNamespace(id=5, response=SimpleNamespace(edit_message=AsyncMock()))
+
+    await view.sell(interaction)  # type: ignore[arg-type]
+
+    selling.fishing.sell.assert_awaited_once()
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
