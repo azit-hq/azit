@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Literal
 import discord
 
 from azit_bot.api import ApiError, LedgerPage
+from azit_bot.transfer import TransferModal
 from azit_bot.ui import (
     ACCENT_GOLD,
     ACCENT_INFO,
@@ -87,9 +88,11 @@ class WalletView(OwnedLayoutView):
             return [discord.ui.ActionRow(newer, older, back)]
         checkin = discord.ui.Button(label="출석하기", emoji="✅", style=discord.ButtonStyle.success)
         checkin.callback = self.checkin
+        transfer = discord.ui.Button(label="송금", emoji="💸")
+        transfer.callback = self.transfer
         ledger = discord.ui.Button(label="거래 내역", emoji="📒")
         ledger.callback = self.show_ledger
-        return [discord.ui.ActionRow(checkin, ledger)]
+        return [discord.ui.ActionRow(checkin, transfer, ledger)]
 
     def render(self, *, controls: bool = True) -> None:
         extra: list[discord.ui.Item] = []
@@ -117,6 +120,20 @@ class WalletView(OwnedLayoutView):
             await self.redraw(interaction)
 
         await self.exclusive(checkin)
+
+    async def transfer(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(TransferModal(self.cog, on_sent=self.after_transfer))
+
+    async def after_transfer(self, balance: int) -> None:
+        """송금이 끝나면 허브 카드의 잔액도 맞춥니다."""
+        self.balance = balance
+        if self.message is None or self.is_finished():
+            return
+        self.render()
+        try:
+            await self.message.edit(view=self, allowed_mentions=NO_MENTIONS)
+        except discord.HTTPException as err:
+            log.warning("failed to refresh wallet after transfer: %s", err.status)
 
     async def show_ledger(self, interaction: discord.Interaction) -> None:
         self.cursors = [None]

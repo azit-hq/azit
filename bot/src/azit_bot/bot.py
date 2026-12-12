@@ -31,7 +31,9 @@ class AzitBot(commands.Bot):
 
     async def setup_hook(self) -> None:
         await self.tree.set_translator(KoreanTranslator())
-        await self.add_cog(Wallet(self.api, self.currency))
+        wallet = Wallet(self.api, self.currency)
+        await self.add_cog(wallet)
+        self.tree.add_command(wallet.send_menu)
         await self.add_cog(Game(self.api, self.currency))
         fishing = Fishing(FishingApi(self.api), self.currency)
         await self.add_cog(fishing)
