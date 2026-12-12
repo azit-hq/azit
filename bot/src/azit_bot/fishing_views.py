@@ -301,7 +301,13 @@ class ResultView(OwnedLayoutView):
             row.add_item(sell)
             row.add_item(keep)
         row.add_item(odds)
+        home = discord.ui.Button(label="낚시 홈", emoji="🏠", style=discord.ButtonStyle.secondary)
+        home.callback = self.go_home
+        row.add_item(home)
         return row
+
+    async def go_home(self, interaction: discord.Interaction) -> None:
+        await self.cog.switch_panel(interaction, "home", self, spot=self.spot)
 
     async def show_odds(self, interaction: discord.Interaction) -> None:
         await self.cog.send_odds(interaction, self.spot)
@@ -485,8 +491,10 @@ class PanelView(OwnedLayoutView):
         await interaction.edit_original_response(view=self, allowed_mentions=NO_MENTIONS)
 
     def nav_row(self, current: str) -> discord.ui.ActionRow:
-        """보관함·도감·수족관 사이를 오가는 버튼과 확률 보기 버튼입니다."""
-        row: discord.ui.ActionRow = discord.ui.ActionRow()
+        """낚시 홈·보관함·도감·수족관 사이를 오가는 버튼과 확률 보기 버튼입니다."""
+        home = discord.ui.Button(label="낚시 홈", emoji="🏠", style=discord.ButtonStyle.secondary)
+        home.callback = self.go_to("home")
+        row: discord.ui.ActionRow = discord.ui.ActionRow(home)
         for key, (label, emoji) in PANELS.items():
             if key == current:
                 continue
@@ -595,6 +603,9 @@ class SpotsView(PanelView):
                 button = discord.ui.Button(label="열기", emoji="🔓")
                 button.callback = self.unlock(spot.key, spot.name)
             items.append(discord.ui.Section(spot_line(spot, self.cog.money), accessory=button))
+        home = discord.ui.Button(label="낚시 홈", emoji="🏠", style=discord.ButtonStyle.secondary)
+        home.callback = self.go_to("home")
+        items.append(discord.ui.ActionRow(home))
         return items
 
     def fish_at(self, key: str) -> Callable[[discord.Interaction], Awaitable[None]]:

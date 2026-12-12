@@ -130,7 +130,13 @@ async def test_fishing_cards_show_whose_line_it_is() -> None:
 async def test_result_view_offers_sell_and_aquarium_for_a_catch() -> None:
     view = ResultView(cog(), ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)] == ["다시 던지기", "팔기", "수족관에 넣기", "확률"]
+    assert [b.label for b in buttons(view)] == [
+        "다시 던지기",
+        "팔기",
+        "수족관에 넣기",
+        "확률",
+        "낚시 홈",
+    ]
 
 
 async def test_result_view_only_offers_recast_for_a_miss() -> None:
@@ -139,7 +145,7 @@ async def test_result_view_only_offers_recast_for_a_miss() -> None:
     )
     view = ResultView(cog(), ANGLER, cast(), None, missed)  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률", "낚시 홈"]
 
 
 async def test_result_view_drops_fish_buttons_after_settling() -> None:
@@ -148,7 +154,7 @@ async def test_result_view_drops_fish_buttons_after_settling() -> None:
 
     await view.settle(interaction, "💰 팔았습니다.")  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률", "낚시 홈"]
     texts = [i.content for i in view.walk_children() if isinstance(i, discord.ui.TextDisplay)]
     assert "💰 팔았습니다." in texts
 
@@ -361,7 +367,13 @@ async def test_result_view_asks_again_when_sale_is_discounted() -> None:
 
     await view.cancel_sell(interaction)  # type: ignore[arg-type]
 
-    assert [b.label for b in buttons(view)] == ["다시 던지기", "팔기", "수족관에 넣기", "확률"]
+    assert [b.label for b in buttons(view)] == [
+        "다시 던지기",
+        "팔기",
+        "수족관에 넣기",
+        "확률",
+        "낚시 홈",
+    ]
 
 
 async def test_result_view_sells_at_once_when_price_is_full() -> None:
@@ -378,7 +390,7 @@ async def test_result_view_sells_at_once_when_price_is_full() -> None:
     await view.sell(interaction)  # type: ignore[arg-type]
 
     selling.fishing.sell.assert_awaited_once()
-    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
+    assert [b.label for b in buttons(view)] == ["다시 던지기", "확률", "낚시 홈"]
 
 
 def finished_duel() -> Duel:

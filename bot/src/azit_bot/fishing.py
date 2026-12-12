@@ -15,6 +15,7 @@ from azit_bot.fishing_api import (
     SellTarget,
     Today,
 )
+from azit_bot.fishing_home import FishingHomeView, HomeData
 from azit_bot.fishing_text import (
     duel_card,
     enhancement_card,
@@ -65,6 +66,14 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         self.fishing = fishing
         self.currency = currency
         super().__init__()
+
+    @app_commands.command(name=_("home"), description=_("Open the fishing menu"))
+    async def home(self, interaction: discord.Interaction) -> None:
+        await self.open_panel(
+            interaction,
+            lambda: self.home_data(interaction.user.id),
+            lambda data: FishingHomeView(self, interaction.user, data),
+        )
 
     @app_commands.command(name=_("start"), description=_("Cast your line"))
     @app_commands.describe(spot=_("Fishing spot"))
@@ -404,6 +413,9 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
 
     @app_commands.command(name=_("duel_status"), description=_("Show your latest fishing duel"))
     async def duel_status(self, interaction: discord.Interaction) -> None:
+        await self.send_duel_status(interaction)
+
+    async def send_duel_status(self, interaction: discord.Interaction) -> None:
         def card(latest: LatestDuel) -> Card:
             if latest.duel is None:
                 return Card("⚔️ 낚시 대결", "대결 기록이 없습니다.", ACCENT_MUTED)
@@ -434,12 +446,18 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
         interaction: discord.Interaction,
         key: str,
         old: discord.ui.View | discord.ui.LayoutView | None = None,
+        *,
+        spot: str | None = None,
     ) -> None:
-        """지금 메시지를 보관함·도감·수족관 화면으로 바꿉니다."""
+        """지금 메시지를 낚시 홈·낚시터·보관함·도감·수족관 화면으로 바꿉니다."""
         user = interaction.user
         try:
             view: PanelView
-            if key == "storage":
+            if key == "home":
+                view = FishingHomeView(self, user, await self.home_data(user.id), spot)
+            elif key == "spots":
+                view = SpotsView(self, user, await self.fishing.spots(user.id))
+            elif key == "storage":
                 view = StorageView(self, user, await self.fishing.storage(user.id))
             elif key == "dex":
                 view = DexView(self, user, await self.fishing.dex(user.id))
@@ -452,6 +470,15 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
             old.stop()
         await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
         view.message = await interaction.original_response()
+
+    async def home_data(self, user_id: int) -> HomeData:
+        storage, dex, today, spots = await asyncio.gather(
+            self.fishing.storage(user_id),
+            self.fishing.dex(user_id),
+            self.fishing.today(user_id),
+            self.fishing.spots(user_id),
+        )
+        return HomeData(storage, dex, today, spots)
 
     async def send_odds(self, interaction: discord.Interaction, spot: str | None) -> None:
         """낚시터와 내 낚싯대 기준 확률을 본인에게만 보여 줍니다."""

@@ -32,6 +32,8 @@ KOREAN: dict[str, str] = {
     "Show your items": "내가 가진 아이템을 확인합니다",
     "fishing": "낚시",
     "Go fishing": "낚시를 합니다",
+    "home": "홈",
+    "Open the fishing menu": "낚시 메뉴를 엽니다 (던지기·보관함·도감·수족관)",
     "start": "시작",
     "Cast your line": "낚싯대를 던집니다",
     "spot": "낚시터",
