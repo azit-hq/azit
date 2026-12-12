@@ -272,10 +272,54 @@ async def test_result_view_rejects_clicks_while_busy() -> None:
     owner.response.send_message.assert_awaited_once_with(BUSY_MESSAGE, ephemeral=True)
 
 
+def notable_reel() -> Reel:
+    reel = caught_reel()
+    assert reel.fish is not None
+    return reel.model_copy(update={"fish": reel.fish.model_copy(update={"server_record": True})})
+
+
+async def test_result_view_recasts_on_the_same_card() -> None:
+    recasting = cog()
+    recasting.run_cast = AsyncMock(return_value=True)
+    view = ResultView(recasting, ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+    view.fate = "50톨에 팔았음"
+    interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()))
+
+    await view.recast(interaction)  # type: ignore[arg-type]
+
+    recasting.run_cast.assert_awaited_once_with(
+        interaction, None, mode="edit", recap="🐠 잉어 12.3cm → 50톨에 팔았음"
+    )
+    interaction.response.edit_message.assert_not_awaited()
+    assert view.is_finished()
+
+
+async def test_result_view_recap_for_kept_and_missed() -> None:
+    kept = ResultView(cog(), ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+    missed = Reel(
+        sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id=None, balance=None
+    )
+
+    assert kept.recap() == "🐠 잉어 12.3cm → 보관함에 넣음"
+    assert ResultView(cog(), ANGLER, cast(), None, missed).recap() == "🫧 놓침"  # type: ignore[arg-type]
+
+
+async def test_result_view_keeps_notable_card_and_casts_anew() -> None:
+    recasting = cog()
+    recasting.run_cast = AsyncMock(return_value=True)
+    view = ResultView(recasting, ANGLER, cast(), None, notable_reel())  # type: ignore[arg-type]
+    interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()))
+
+    await view.recast(interaction)  # type: ignore[arg-type]
+
+    recasting.run_cast.assert_awaited_once_with(interaction, None, mode="followup")
+    assert buttons(view)[0].disabled
+
+
 async def test_result_view_restores_recast_when_cast_fails() -> None:
     failing = cog()
     failing.run_cast = AsyncMock(return_value=False)
-    view = ResultView(failing, ANGLER, cast(), None, caught_reel())  # type: ignore[arg-type]
+    view = ResultView(failing, ANGLER, cast(), None, notable_reel())  # type: ignore[arg-type]
     interaction = SimpleNamespace(
         response=SimpleNamespace(edit_message=AsyncMock()), edit_original_response=AsyncMock()
     )
@@ -285,6 +329,13 @@ async def test_result_view_restores_recast_when_cast_fails() -> None:
     assert not buttons(view)[0].disabled
     assert not view.busy
     interaction.edit_original_response.assert_awaited_once()
+
+
+async def test_cast_view_shows_recap_line() -> None:
+    view = CastView(cog(), ANGLER, cast(), None, "🫧 놓침")  # type: ignore[arg-type]
+
+    texts = [i.content for i in view.walk_children() if isinstance(i, discord.ui.TextDisplay)]
+    assert "-# 직전: 🫧 놓침" in texts
 
 
 def preview(payout: int, parts: list[SalePart]) -> SellPreview:

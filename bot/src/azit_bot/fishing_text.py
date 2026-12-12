@@ -177,6 +177,24 @@ def catch_card(
     )
 
 
+def is_notable(reel: Reel) -> bool:
+    """다시 던질 때 덮어쓰지 않고 채널에 남겨 둘 결과인지 봅니다."""
+    fish = reel.fish
+    if reel.outcome != "caught" or fish is None:
+        return False
+    if reel.bottle is not None or reel.duel_id is not None:
+        return True
+    high = not fish.species.is_junk and fish.species.grade in LARGE_GRADES
+    return (
+        fish.announce
+        or high
+        or fish.first_catch
+        or fish.server_record
+        or fish.todays_fish_bonus > 0
+        or fish.stolen > 0
+    )
+
+
 def catch_body(reel: Reel, fish: CaughtFish, money: Money) -> str:
     """잡은 물고기의 설명, 길이·가치·등급, 보너스 소식을 적습니다."""
     parts: list[str] = []

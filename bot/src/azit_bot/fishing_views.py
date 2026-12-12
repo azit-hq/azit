@@ -26,6 +26,7 @@ from azit_bot.fishing_text import (
     duel_card,
     duel_progress,
     format_length,
+    is_notable,
     reel_card,
     species_label,
     spot_line,
@@ -73,13 +74,20 @@ class CastView(OwnedLayoutView):
     """찌를 던진 뒤 입질을 기다리는 화면"""
 
     def __init__(
-        self, cog: Fishing, angler: discord.User | discord.Member, cast: Cast, spot: str | None
+        self,
+        cog: Fishing,
+        angler: discord.User | discord.Member,
+        cast: Cast,
+        spot: str | None,
+        recap: str | None = None,
     ) -> None:
         super().__init__(angler.id, timeout=cast.wait_ms / 1000 + REEL_TIMEOUT)
         self.cog = cog
         self.angler = angler
         self.cast = cast
         self.spot = spot
+        # 같은 카드에서 다시 던졌을 때 남기는 직전 결과 한 줄
+        self.recap = recap
         self.bitten = False
         self.message: Editable | None = None
         # 대결 결과를 새 메시지로 올릴 때 씁니다.
@@ -116,8 +124,12 @@ class CastView(OwnedLayoutView):
                 label="낚싯대 들기", emoji="🎣", style=discord.ButtonStyle.secondary
             )
         button.callback = self.reel
+        extra: list[discord.ui.Item] = []
+        if self.recap:
+            extra.append(discord.ui.TextDisplay(f"-# 직전: {self.recap}"))
+        extra.append(discord.ui.ActionRow(button))
         self.clear_items()
-        self.add_item(container(card, discord.ui.ActionRow(button)))
+        self.add_item(container(card, *extra))
 
     def header(self) -> str:
         return angler_header(self.angler.id, self.cast.spot_name, self.cast.rod_level)
@@ -236,7 +248,10 @@ class ResultView(OwnedLayoutView):
             avatar_url(angler),
             None if duel is None else duel_progress(duel, angler.id, cog.money),
         )
+        self.result = result
         self.fish = result.fish if result.outcome == "caught" else None
+        # 잡은 물고기를 어떻게 했는지 (직전 결과 한 줄에 씁니다)
+        self.fate: str | None = None
         # 판매가가 깎일 때 한 번 더 묻는 동안의 미리보기
         self.pending: SellPreview | None = None
         self.notes: list[str] = []
@@ -292,17 +307,38 @@ class ResultView(OwnedLayoutView):
         await self.cog.send_odds(interaction, self.spot)
 
     async def recast(self, interaction: discord.Interaction) -> None:
+        """평범한 결과는 같은 카드를 찌 화면으로 바꾸고, 눈에 띄는 결과는 남긴 채 새로 던집니다."""
+
         async def recast() -> None:
             self.recast_used = True
+            if not is_notable(self.result):
+                if await self.cog.run_cast(interaction, self.spot, mode="edit", recap=self.recap()):
+                    self.stop()
+                    return
+                self.recast_used = False
+                return
             self.render(buttons=True)
             await interaction.response.edit_message(view=self, allowed_mentions=NO_MENTIONS)
-            if await self.cog.run_cast(interaction, self.spot, followup=True):
+            if await self.cog.run_cast(interaction, self.spot, mode="followup"):
                 return
             self.recast_used = False
             self.render(buttons=True)
             await interaction.edit_original_response(view=self, allowed_mentions=NO_MENTIONS)
 
         await self.exclusive(recast)
+
+    def recap(self) -> str:
+        """(예: 🐠 잉어 32.1cm → 120톨에 팔았음)"""
+        result = self.result
+        if result.outcome == "too_early":
+            return "💨 너무 일찍 들어 놓침"
+        if result.outcome == "missed" or result.fish is None:
+            return "🫧 놓침"
+        fish = result.fish
+        text = f"{stack_emoji(fish.species)} {fish.species.name} {format_length(fish.length)}"
+        if fish.species.steals:
+            return f"{text} → 💸 -{self.cog.money(fish.stolen)}"
+        return f"{text} → {self.fate or '보관함에 넣음'}"
 
     async def sell(self, interaction: discord.Interaction) -> None:
         await self.exclusive(lambda: self.check_sale(interaction))
@@ -354,6 +390,7 @@ class ResultView(OwnedLayoutView):
             await send_error(interaction, err.message)
             return
         money = self.cog.money
+        self.fate = f"{money(sale.payout)}에 팔았음"
         await self.settle(
             interaction,
             f"💰 **{money(sale.payout)}**에 팔았습니다. (잔액 {money(sale.balance)})",
@@ -373,6 +410,7 @@ class ResultView(OwnedLayoutView):
         except ApiError as err:
             await send_error(interaction, err.message)
             return
+        self.fate = "수족관에 넣음"
         await self.settle(interaction, f"🐠 수족관에 넣었습니다. (`#{slot.id}`)")
 
     async def settle(self, interaction: discord.Interaction, note: str) -> None:
@@ -561,7 +599,7 @@ class SpotsView(PanelView):
 
     def fish_at(self, key: str) -> Callable[[discord.Interaction], Awaitable[None]]:
         async def callback(interaction: discord.Interaction) -> None:
-            await self.cog.run_cast(interaction, key, followup=False)
+            await self.cog.run_cast(interaction, key)
 
         return callback
 
