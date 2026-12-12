@@ -8,6 +8,7 @@ use tower::ServiceExt;
 
 use azit_api::internal_router;
 use azit_api::state::AppState;
+use azit_core::fixtures;
 use azit_core::settings::{
     CHECKIN_BONUS, CHECKIN_BONUS_BPS, CHECKIN_REWARD_MAX, CHECKIN_REWARD_MIN,
     CHECKIN_REWARD_MULTIPLE, COINFLIP_BET_MAX, COINFLIP_LOSS_DIVISOR_MIN, CURRENCY_NAME,
@@ -35,6 +36,7 @@ struct Reply {
 }
 
 async fn app(pool: PgPool) -> Router {
+    set_settings(&pool, fixtures::SETTINGS).await;
     set_settings(&pool, &FIXED_CHECKIN_SETTINGS).await;
     internal_router(AppState {
         pool,

@@ -165,6 +165,10 @@ impl From<CheckinError> for ApiError {
 impl From<SettingsError> for ApiError {
     fn from(err: SettingsError) -> Self {
         match err {
+            SettingsError::Missing { key } => {
+                tracing::error!(key, "platform setting is missing");
+                ApiError::INTERNAL
+            }
             SettingsError::Invalid { key } => {
                 tracing::error!(key, "invalid platform setting value");
                 ApiError::INTERNAL

@@ -20,6 +20,7 @@ sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"] }
 subtle = "2.6.1"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+toml = "1.2.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "6.0.0", features = ["chrono", "uuid"] }
@@ -29,5 +30,6 @@ uuid = { version = "1.29.3", features = ["serde"] }
 workspace = true
 
 [dev-dependencies]
+azit-core = { path = "../azit-core", features = ["fixtures"] }
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }

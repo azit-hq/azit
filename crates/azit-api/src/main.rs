@@ -46,8 +46,10 @@ const STATUS_LINE_PREFIX: usize = 12;
 
 async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
+    let defaults = azit_api::defaults::load(&config.settings_defaults)?;
     let pool = azit_db::connect(&config.database_url).await?;
     azit_db::MIGRATOR.run(&pool).await?;
+    azit_api::defaults::sync(&pool, &defaults).await?;
     tokio::spawn(purge_idempotency_keys(pool.clone()));
     let app = internal_router(AppState {
         pool,

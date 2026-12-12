@@ -1,12 +1,6 @@
 use crate::ledger::{LedgerEntry, LedgerReason};
 use crate::user::UserId;
 
-/// 송금 한도 기본값
-pub const DEFAULT_TRANSFER_LIMITS: TransferLimits = TransferLimits {
-    min: 1,
-    max: i64::MAX,
-};
-
 /// 송금 요청
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Transfer {
@@ -107,6 +101,7 @@ pub fn transfer(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::TRANSFER_LIMITS;
 
     const ALICE: UserId = UserId(1);
     const BOB: UserId = UserId(2);
@@ -127,7 +122,7 @@ mod tests {
             ..req(10)
         };
         assert_eq!(
-            transfer(&r, 100, 100, &DEFAULT_TRANSFER_LIMITS),
+            transfer(&r, 100, 100, &TRANSFER_LIMITS),
             Err(TransferError::SelfTransfer)
         );
     }
@@ -139,7 +134,7 @@ mod tests {
             ..req(10)
         };
         assert_eq!(
-            transfer(&r, 100, 0, &DEFAULT_TRANSFER_LIMITS),
+            transfer(&r, 100, 0, &TRANSFER_LIMITS),
             Err(TransferError::RecipientCannotReceive)
         );
     }
@@ -147,7 +142,7 @@ mod tests {
     #[test]
     fn rejects_non_positive_amount() {
         assert_eq!(
-            transfer(&req(0), 100, 0, &DEFAULT_TRANSFER_LIMITS),
+            transfer(&req(0), 100, 0, &TRANSFER_LIMITS),
             Err(TransferError::InvalidAmount)
         );
     }
@@ -155,7 +150,7 @@ mod tests {
     #[test]
     fn rejects_insufficient_funds() {
         assert_eq!(
-            transfer(&req(101), 100, 0, &DEFAULT_TRANSFER_LIMITS),
+            transfer(&req(101), 100, 0, &TRANSFER_LIMITS),
             Err(TransferError::InsufficientFunds)
         );
     }
@@ -163,23 +158,21 @@ mod tests {
     #[test]
     fn rejects_recipient_overflow() {
         assert_eq!(
-            transfer(&req(1), 100, i64::MAX, &DEFAULT_TRANSFER_LIMITS),
+            transfer(&req(1), 100, i64::MAX, &TRANSFER_LIMITS),
             Err(TransferError::BalanceOverflow)
         );
     }
 
     #[test]
     fn allows_sending_entire_balance() {
-        let TransferEntries { from, to } =
-            transfer(&req(100), 100, 5, &DEFAULT_TRANSFER_LIMITS).unwrap();
+        let TransferEntries { from, to } = transfer(&req(100), 100, 5, &TRANSFER_LIMITS).unwrap();
         assert_eq!(from.balance_after, 0);
         assert_eq!(to.balance_after, 105);
     }
 
     #[test]
     fn entries_sum_to_zero_and_match_balances() {
-        let TransferEntries { from, to } =
-            transfer(&req(30), 100, 50, &DEFAULT_TRANSFER_LIMITS).unwrap();
+        let TransferEntries { from, to } = transfer(&req(30), 100, 50, &TRANSFER_LIMITS).unwrap();
         assert_eq!(from.amount + to.amount, 0);
         assert_eq!(from.user_id, ALICE);
         assert_eq!(to.user_id, BOB);

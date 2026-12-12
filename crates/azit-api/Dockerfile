@@ -13,6 +13,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM gcr.io/distroless/cc-debian13:nonroot
 COPY --from=build /azit-api /usr/local/bin/azit-api
+# 운영 설정 기본값입니다. 바꾸려면 이 경로에 파일을 마운트합니다.
+COPY crates/azit-api/defaults.toml /etc/azit/defaults.toml
 ENV AZIT_INTERNAL_ADDR=0.0.0.0:8081
+ENV AZIT_SETTINGS_DEFAULTS=/etc/azit/defaults.toml
 EXPOSE 8081
 ENTRYPOINT ["/usr/local/bin/azit-api"]

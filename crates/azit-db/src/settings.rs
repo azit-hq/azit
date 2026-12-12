@@ -14,6 +14,23 @@ pub async fn load_all(conn: &mut PgConnection) -> Result<Vec<Setting>, sqlx::Err
         .await
 }
 
+/// 설정이 없을 때만 저장합니다. 저장했으면 `true`를 돌려줍니다.
+pub async fn insert_if_absent(
+    conn: &mut PgConnection,
+    key: &str,
+    value: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query!(
+        "INSERT INTO platform_settings (key, value) VALUES ($1, $2)
+         ON CONFLICT (key) DO NOTHING",
+        key,
+        value
+    )
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 /// 설정 값을 저장합니다. 이미 있으면 덮어씁니다.
 pub async fn upsert(conn: &mut PgConnection, key: &str, value: &str) -> Result<(), sqlx::Error> {
     sqlx::query!(
@@ -31,12 +48,7 @@ pub async fn upsert(conn: &mut PgConnection, key: &str, value: &str) -> Result<(
 mod tests {
     use sqlx::PgPool;
 
-    use azit_core::settings::{
-        CHECKIN_BONUS, CheckinSettings, CoinflipSettings, CurrencySettings, IdempotencySettings,
-        LedgerSettings, TransferSettings,
-    };
-
-    use azit_core::fishing_settings::FishingSettings;
+    use azit_core::settings::{CHECKIN_BONUS, CheckinSettings};
 
     use super::*;
 
@@ -44,40 +56,8 @@ mod tests {
         rows.iter().map(|s| (s.key.as_str(), s.value.as_str()))
     }
 
-    fn parse(rows: &[Setting]) -> CheckinSettings {
-        CheckinSettings::from_entries(entries(rows)).unwrap()
-    }
-
-    #[sqlx::test]
-    async fn seeded_values_match_code_defaults(pool: PgPool) {
-        let mut conn = pool.acquire().await.unwrap();
-        let rows = load_all(&mut conn).await.unwrap();
-        assert!(!rows.is_empty());
-        assert_eq!(parse(&rows), CheckinSettings::default());
-        assert_eq!(
-            CoinflipSettings::from_entries(entries(&rows)),
-            Ok(CoinflipSettings::default())
-        );
-        assert_eq!(
-            CurrencySettings::from_entries(entries(&rows)),
-            Ok(CurrencySettings::default())
-        );
-        assert_eq!(
-            TransferSettings::from_entries(entries(&rows)),
-            Ok(TransferSettings::default())
-        );
-        assert_eq!(
-            LedgerSettings::from_entries(entries(&rows)),
-            Ok(LedgerSettings::default())
-        );
-        assert_eq!(
-            IdempotencySettings::from_entries(entries(&rows)),
-            Ok(IdempotencySettings::default())
-        );
-        assert_eq!(
-            FishingSettings::from_entries(entries(&rows)),
-            Ok(FishingSettings::default())
-        );
+    fn value_of<'a>(rows: &'a [Setting], key: &str) -> Option<&'a str> {
+        rows.iter().find(|s| s.key == key).map(|s| s.value.as_str())
     }
 
     #[sqlx::test]
@@ -87,8 +67,26 @@ mod tests {
         upsert(&mut conn, "new.key", "x").await.unwrap();
 
         let rows = load_all(&mut conn).await.unwrap();
-        assert_eq!(parse(&rows).reward.bonus, 7);
-        assert!(rows.iter().any(|s| s.key == "new.key" && s.value == "x"));
+        let checkin = CheckinSettings::from_entries(entries(&rows)).unwrap();
+        assert_eq!(checkin.reward.bonus, 7);
+        assert_eq!(value_of(&rows, "new.key"), Some("x"));
+    }
+
+    #[sqlx::test]
+    async fn insert_if_absent_keeps_stored_value(pool: PgPool) {
+        let mut conn = pool.acquire().await.unwrap();
+        upsert(&mut conn, CHECKIN_BONUS, "7").await.unwrap();
+
+        assert!(
+            !insert_if_absent(&mut conn, CHECKIN_BONUS, "9")
+                .await
+                .unwrap()
+        );
+        assert!(insert_if_absent(&mut conn, "new.key", "x").await.unwrap());
+
+        let rows = load_all(&mut conn).await.unwrap();
+        assert_eq!(value_of(&rows, CHECKIN_BONUS), Some("7"));
+        assert_eq!(value_of(&rows, "new.key"), Some("x"));
     }
 
     #[sqlx::test]

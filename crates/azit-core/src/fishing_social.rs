@@ -1,22 +1,6 @@
 use crate::ledger::{LedgerEntry, LedgerReason};
 use crate::user::UserId;
 
-/// 병 속 편지 규칙 기본값
-pub const DEFAULT_BOTTLE_RULES: BottleRules = BottleRules {
-    cost: 10,
-    max_chars: 300,
-    catch_bps: 300,
-    gift_bps: 1_000,
-    gift_amount: 50,
-};
-
-/// 낚시 대결 규칙 기본값
-pub const DEFAULT_DUEL_RULES: DuelRules = DuelRules {
-    casts: 3,
-    accept_seconds: 300,
-    duration_seconds: 1_800,
-};
-
 /// 병 속 편지 규칙
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BottleRules {

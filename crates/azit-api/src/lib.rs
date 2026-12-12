@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod config;
+pub mod defaults;
 pub mod error;
 pub mod idempotency;
 pub mod openapi;

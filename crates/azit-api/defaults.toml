@@ -1,0 +1,115 @@
+# 운영 설정(platform_settings) 기본값입니다.
+#
+# API가 시작할 때 DB에 없는 키만 이 값으로 채웁니다. 이미 DB에 있는 키는 건드리지 않으므로,
+# 운영 중인 값은 DB에서 바꿉니다. 이 파일을 고쳐도 기존 값은 바뀌지 않습니다.
+#
+# - 코드가 읽는 키가 DB에도 이 파일에도 없으면 API가 시작하지 않습니다.
+# - 이 파일에 코드가 모르는 키(오타 등)가 있으면 API가 시작하지 않습니다.
+# - DB에 코드가 모르는 키가 남아 있으면 경고만 남깁니다.
+#
+# 키는 `[표].이름`입니다(예: [checkin] reward_min → checkin.reward_min).
+# 목록은 DB에 쉼표로 이어 붙여 저장됩니다. bps는 10000 = 100%입니다.
+
+[checkin]
+# 출석 보상 = reward_min~reward_max에서 뽑은 수 × reward_multiple
+reward_min = 100
+reward_max = 200
+reward_multiple = 10
+# bonus_bps 확률로 당첨되면 보상 대신 bonus를 줍니다.
+bonus = 50000
+bonus_bps = 30
+# 출석 하루 경계 UTC 오프셋. 바꾼 날에는 출석 판정이 어긋날 수 있습니다.
+day_offset = "+09:00"
+
+[coinflip]
+bet_min = 10
+bet_max = 9223372036854775807
+# 이겼을 때 배팅액에 더해 주는 비율
+win_bonus_bps = 5000
+# 졌을 때 잃는 몫 1/k의 k 범위 (배팅 비율 0일 때 min, 올인일 때 max)
+loss_divisor_min = 1
+loss_divisor_max = 10
+
+[currency]
+# 화폐 이름과 금액 뒤에 붙는 단위 (각 1~100자)
+name = "쌀"
+unit = "톨"
+
+[transfer]
+# 한 번에 보낼 수 있는 금액 범위
+min = 1
+max = 9223372036854775807
+
+[ledger]
+# 거래 내역 조회 개수 (정하지 않았을 때 / 최대)
+default_limit = 20
+max_limit = 100
+
+[idempotency]
+# 같은 요청 재시도를 한 번만 처리하는 기간 (시간, 1 이상)
+retention_hours = 24
+
+[fishing]
+# 등급별 가중치 (일반, 고급, 희귀, 영웅, 전설, 신화)
+grade_weights = [62825, 30000, 5000, 2000, 100, 25]
+# 낚싯대 레벨 1당 희귀 이상 가중치 증가율
+rod_rare_bonus_bps = 500
+# 변종이 있는 어종이 변종으로 바뀔 확률
+variant_bps = 100
+# 길이 분포 기본 지수 (1~5, 클수록 큰 물고기가 드묾)
+length_exponent = 2
+# 모든 물고기 가치에 곱하는 배율 (10000 = 1배)
+price_scale_bps = 10000
+
+# 입질까지 대기 시간, 챔질할 수 있는 시간 (밀리초)
+wait_min_ms = 3000
+wait_max_ms = 5000
+window_ms = 5000
+window_ms_per_level = 100
+# 화면 갱신 지연을 감안해 판을 더 살려 두는 시간 (밀리초)
+grace_ms = 5000
+
+# 등급별 평균 가치 (첫 발견 보너스 계산용, 등급 순서는 grade_weights와 같음)
+grade_values = [75, 180, 600, 1800, 22500, 75000]
+# 첫 발견 보너스 = 등급 평균 가치 × 이 값
+first_catch_multiplier = 5
+# 오늘의 물고기를 그날 처음 잡으면 주는 보너스
+todays_fish_bonus = 1500
+
+# 하루 판매액 체감 구간 경계(오름차순)와 구간별 배수(경계 수 + 1개)
+sale_tier_limits = [6000, 12000]
+sale_tier_bps = [10000, 5000, 2000]
+
+# 낚싯대 강화
+enhance_base_cost = 2000
+enhance_cost_growth_bps = 16000
+enhance_success_start_bps = 9000
+enhance_success_step_bps = 1000
+enhance_success_min_bps = 3000
+# 이 단계부터 실패하면 1단계 내려감
+enhance_drop_from_level = 5
+enhance_max_level = 30
+
+# 보관함 단계별 용량, 업그레이드 비용(용량 수 - 1개), 이름(용량 수만큼)
+storage_capacities = [50, 80, 120, 200]
+storage_costs = [3000, 8000, 20000]
+storage_names = ["양동이", "아이스박스", "수조", "대형 수조"]
+
+# 수족관 기본 칸 수와 칸 확장 비용 (한 번에 한 칸)
+aquarium_base_slots = 3
+aquarium_slot_costs = [5000, 10000, 20000, 40000, 80000]
+
+# 병 편지: 던지는 비용, 최대 글자 수, 낚시 중 건질 확률, 보상이 들어 있을 확률과 금액
+bottle_cost = 100
+bottle_max_chars = 300
+bottle_catch_bps = 300
+bottle_gift_bps = 1000
+bottle_gift_amount = 750
+
+# 낚시 대결: 각자 던지는 횟수, 수락 가능 시간(초), 제한 시간(초)
+duel_casts = 3
+duel_accept_seconds = 300
+duel_duration_seconds = 1800
+
+# 채널에 알릴 최소 등급 (common, uncommon, rare, epic, legendary, mythic)
+announce_min_grade = "rare"

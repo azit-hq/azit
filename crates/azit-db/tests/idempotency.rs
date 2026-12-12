@@ -1,13 +1,12 @@
 use serde_json::json;
 use sqlx::PgPool;
 
-use azit_core::settings::DEFAULT_IDEMPOTENCY_RETENTION_HOURS;
 use azit_core::user::UserId;
 use azit_db::idempotency::{self, Claim, StoredResponse};
 
 const USER: UserId = UserId(1);
 const KEY: &str = "interaction-1";
-const RETENTION: i32 = DEFAULT_IDEMPOTENCY_RETENTION_HOURS;
+const RETENTION: i32 = 24;
 
 fn response() -> StoredResponse {
     StoredResponse {

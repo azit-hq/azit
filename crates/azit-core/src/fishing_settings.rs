@@ -1,14 +1,9 @@
 use std::str::FromStr;
 
-use crate::fishing::{
-    CastTimingRules, CatchRules, DEFAULT_CAST_TIMING, DEFAULT_CATCH_RULES, DEFAULT_GRADE_VALUES,
-    GRADE_COUNT, Grade,
-};
-use crate::fishing_economy::{
-    DEFAULT_ENHANCE_RULES, EnhanceRules, SaleTier, default_sale_tiers, tiers_are_valid,
-};
-use crate::fishing_social::{BottleRules, DEFAULT_BOTTLE_RULES, DEFAULT_DUEL_RULES, DuelRules};
-use crate::settings::{SettingsError, fold_entries, parse};
+use crate::fishing::{CastTimingRules, CatchRules, GRADE_COUNT, Grade};
+use crate::fishing_economy::{EnhanceRules, SaleTier, tiers_are_valid};
+use crate::fishing_social::{BottleRules, DuelRules};
+use crate::settings::{Entries, SettingsError, parse};
 
 /// 등급별 기본 가중치 (쉼표로 구분, 일반부터 신화까지)
 pub const FISHING_GRADE_WEIGHTS: &str = "fishing.grade_weights";
@@ -61,14 +56,45 @@ pub const FISHING_DUEL_DURATION_SECONDS: &str = "fishing.duel_duration_seconds";
 /// 채널에 알림을 보낼 최소 등급 (예: `rare`)
 pub const FISHING_ANNOUNCE_MIN_GRADE: &str = "fishing.announce_min_grade";
 
-pub const DEFAULT_FIRST_CATCH_MULTIPLIER: i64 = 5;
-pub const DEFAULT_TODAYS_FISH_BONUS: i64 = 100;
-pub const DEFAULT_STORAGE_CAPACITIES: [i64; 4] = [50, 80, 120, 200];
-pub const DEFAULT_STORAGE_COSTS: [i64; 3] = [300, 800, 2_000];
-pub const DEFAULT_STORAGE_NAMES: [&str; 4] = ["양동이", "아이스박스", "수조", "대형 수조"];
-pub const DEFAULT_AQUARIUM_BASE_SLOTS: i64 = 3;
-pub const DEFAULT_AQUARIUM_SLOT_COSTS: [i64; 5] = [500, 1_000, 2_000, 4_000, 8_000];
-pub const DEFAULT_ANNOUNCE_MIN_GRADE: Grade = Grade::Rare;
+/// 낚시 운영 설정 키 전체
+pub const KEYS: &[&str] = &[
+    FISHING_GRADE_WEIGHTS,
+    FISHING_ROD_RARE_BONUS_BPS,
+    FISHING_VARIANT_BPS,
+    FISHING_LENGTH_EXPONENT,
+    FISHING_PRICE_SCALE_BPS,
+    FISHING_WAIT_MIN_MS,
+    FISHING_WAIT_MAX_MS,
+    FISHING_WINDOW_MS,
+    FISHING_WINDOW_MS_PER_LEVEL,
+    FISHING_GRACE_MS,
+    FISHING_GRADE_VALUES,
+    FISHING_FIRST_CATCH_MULTIPLIER,
+    FISHING_TODAYS_FISH_BONUS,
+    FISHING_SALE_TIER_LIMITS,
+    FISHING_SALE_TIER_BPS,
+    FISHING_ENHANCE_BASE_COST,
+    FISHING_ENHANCE_COST_GROWTH_BPS,
+    FISHING_ENHANCE_SUCCESS_START_BPS,
+    FISHING_ENHANCE_SUCCESS_STEP_BPS,
+    FISHING_ENHANCE_SUCCESS_MIN_BPS,
+    FISHING_ENHANCE_DROP_FROM_LEVEL,
+    FISHING_ENHANCE_MAX_LEVEL,
+    FISHING_STORAGE_CAPACITIES,
+    FISHING_STORAGE_COSTS,
+    FISHING_STORAGE_NAMES,
+    FISHING_AQUARIUM_BASE_SLOTS,
+    FISHING_AQUARIUM_SLOT_COSTS,
+    FISHING_BOTTLE_COST,
+    FISHING_BOTTLE_MAX_CHARS,
+    FISHING_BOTTLE_CATCH_BPS,
+    FISHING_BOTTLE_GIFT_BPS,
+    FISHING_BOTTLE_GIFT_AMOUNT,
+    FISHING_DUEL_CASTS,
+    FISHING_DUEL_ACCEPT_SECONDS,
+    FISHING_DUEL_DURATION_SECONDS,
+    FISHING_ANNOUNCE_MIN_GRADE,
+];
 
 /// 낚시 운영 설정
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,52 +118,75 @@ pub struct FishingSettings {
     pub announce_min_grade: Grade,
 }
 
-impl Default for FishingSettings {
-    fn default() -> Self {
-        Self {
-            catch: DEFAULT_CATCH_RULES,
-            timing: DEFAULT_CAST_TIMING,
-            grade_values: DEFAULT_GRADE_VALUES,
-            first_catch_multiplier: DEFAULT_FIRST_CATCH_MULTIPLIER,
-            todays_fish_bonus: DEFAULT_TODAYS_FISH_BONUS,
-            sale_tiers: default_sale_tiers(),
-            enhance: DEFAULT_ENHANCE_RULES,
-            storage_capacities: DEFAULT_STORAGE_CAPACITIES.to_vec(),
-            storage_costs: DEFAULT_STORAGE_COSTS.to_vec(),
-            storage_names: DEFAULT_STORAGE_NAMES.map(str::to_owned).to_vec(),
-            aquarium_base_slots: DEFAULT_AQUARIUM_BASE_SLOTS,
-            aquarium_slot_costs: DEFAULT_AQUARIUM_SLOT_COSTS.to_vec(),
-            bottle: DEFAULT_BOTTLE_RULES,
-            duel: DEFAULT_DUEL_RULES,
-            announce_min_grade: DEFAULT_ANNOUNCE_MIN_GRADE,
-        }
-    }
-}
-
 impl FishingSettings {
-    /// 저장된 `(키, 값)`으로 기본값을 덮어씁니다. 낚시와 상관없는 키는 무시합니다.
+    /// 저장된 `(키, 값)`에서 낚시 설정을 읽습니다. 낚시와 상관없는 키는 무시합니다.
     ///
     /// 형식과 목록 길이가 서로 맞는지 확인합니다. 규칙의 범위는 쓸 때 각 규칙의 `is_valid`로
     /// 확인합니다.
     pub fn from_entries<'a>(
         entries: impl IntoIterator<Item = (&'a str, &'a str)>,
     ) -> Result<Self, SettingsError> {
-        let mut limits = None;
-        let mut bps = None;
-        let mut settings = fold_entries(Self::default(), entries, |s, key, value| match key {
-            FISHING_SALE_TIER_LIMITS => {
-                limits = Some(list::<i64>(FISHING_SALE_TIER_LIMITS, value)?);
-                Ok(())
-            }
-            FISHING_SALE_TIER_BPS => {
-                bps = Some(list::<u32>(FISHING_SALE_TIER_BPS, value)?);
-                Ok(())
-            }
-            _ => s.apply(key, value),
-        })?;
-        if limits.is_some() || bps.is_some() {
-            settings.sale_tiers = sale_tiers(&settings.sale_tiers, limits, bps)?;
-        }
+        let e = Entries::new(entries);
+        let settings = Self {
+            catch: CatchRules {
+                grade_weights: array(FISHING_GRADE_WEIGHTS, e.get(FISHING_GRADE_WEIGHTS)?)?,
+                rod_rare_bonus_bps: e.parse(FISHING_ROD_RARE_BONUS_BPS)?,
+                variant_bps: e.parse(FISHING_VARIANT_BPS)?,
+                length_exponent: e.parse(FISHING_LENGTH_EXPONENT)?,
+                price_scale_bps: e.parse(FISHING_PRICE_SCALE_BPS)?,
+            },
+            timing: CastTimingRules {
+                wait_min_ms: e.parse(FISHING_WAIT_MIN_MS)?,
+                wait_max_ms: e.parse(FISHING_WAIT_MAX_MS)?,
+                window_ms: e.parse(FISHING_WINDOW_MS)?,
+                window_ms_per_level: e.parse(FISHING_WINDOW_MS_PER_LEVEL)?,
+                grace_ms: e.parse(FISHING_GRACE_MS)?,
+            },
+            grade_values: array(FISHING_GRADE_VALUES, e.get(FISHING_GRADE_VALUES)?)?,
+            first_catch_multiplier: e.parse(FISHING_FIRST_CATCH_MULTIPLIER)?,
+            todays_fish_bonus: e.parse(FISHING_TODAYS_FISH_BONUS)?,
+            sale_tiers: sale_tiers(
+                list(FISHING_SALE_TIER_LIMITS, e.get(FISHING_SALE_TIER_LIMITS)?)?,
+                list(FISHING_SALE_TIER_BPS, e.get(FISHING_SALE_TIER_BPS)?)?,
+            )?,
+            enhance: EnhanceRules {
+                base_cost: e.parse(FISHING_ENHANCE_BASE_COST)?,
+                cost_growth_bps: e.parse(FISHING_ENHANCE_COST_GROWTH_BPS)?,
+                success_start_bps: e.parse(FISHING_ENHANCE_SUCCESS_START_BPS)?,
+                success_step_bps: e.parse(FISHING_ENHANCE_SUCCESS_STEP_BPS)?,
+                success_min_bps: e.parse(FISHING_ENHANCE_SUCCESS_MIN_BPS)?,
+                drop_from_level: e.parse(FISHING_ENHANCE_DROP_FROM_LEVEL)?,
+                max_level: e.parse(FISHING_ENHANCE_MAX_LEVEL)?,
+            },
+            storage_capacities: list(
+                FISHING_STORAGE_CAPACITIES,
+                e.get(FISHING_STORAGE_CAPACITIES)?,
+            )?,
+            storage_costs: list(FISHING_STORAGE_COSTS, e.get(FISHING_STORAGE_COSTS)?)?,
+            storage_names: names(FISHING_STORAGE_NAMES, e.get(FISHING_STORAGE_NAMES)?)?,
+            aquarium_base_slots: e.parse(FISHING_AQUARIUM_BASE_SLOTS)?,
+            aquarium_slot_costs: list(
+                FISHING_AQUARIUM_SLOT_COSTS,
+                e.get(FISHING_AQUARIUM_SLOT_COSTS)?,
+            )?,
+            bottle: BottleRules {
+                cost: e.parse(FISHING_BOTTLE_COST)?,
+                max_chars: e.parse(FISHING_BOTTLE_MAX_CHARS)?,
+                catch_bps: e.parse(FISHING_BOTTLE_CATCH_BPS)?,
+                gift_bps: e.parse(FISHING_BOTTLE_GIFT_BPS)?,
+                gift_amount: e.parse(FISHING_BOTTLE_GIFT_AMOUNT)?,
+            },
+            duel: DuelRules {
+                casts: e.parse(FISHING_DUEL_CASTS)?,
+                accept_seconds: e.parse(FISHING_DUEL_ACCEPT_SECONDS)?,
+                duration_seconds: e.parse(FISHING_DUEL_DURATION_SECONDS)?,
+            },
+            announce_min_grade: Grade::from_key(e.get(FISHING_ANNOUNCE_MIN_GRADE)?).ok_or(
+                SettingsError::Invalid {
+                    key: FISHING_ANNOUNCE_MIN_GRADE,
+                },
+            )?,
+        };
         settings.validate()?;
         Ok(settings)
     }
@@ -156,94 +205,6 @@ impl FishingSettings {
     /// 수족관 확장 레벨의 칸 수를 구합니다.
     pub fn aquarium_slots(&self, level: u32) -> i64 {
         self.aquarium_base_slots.saturating_add(i64::from(level))
-    }
-
-    fn apply(&mut self, key: &str, value: &str) -> Result<(), SettingsError> {
-        let catch = &mut self.catch;
-        let timing = &mut self.timing;
-        let enhance = &mut self.enhance;
-        let bottle = &mut self.bottle;
-        let duel = &mut self.duel;
-        match key {
-            FISHING_GRADE_WEIGHTS => catch.grade_weights = array(FISHING_GRADE_WEIGHTS, value)?,
-            FISHING_ROD_RARE_BONUS_BPS => {
-                catch.rod_rare_bonus_bps = parse(FISHING_ROD_RARE_BONUS_BPS, value)?;
-            }
-            FISHING_VARIANT_BPS => catch.variant_bps = parse(FISHING_VARIANT_BPS, value)?,
-            FISHING_LENGTH_EXPONENT => {
-                catch.length_exponent = parse(FISHING_LENGTH_EXPONENT, value)?;
-            }
-            FISHING_PRICE_SCALE_BPS => {
-                catch.price_scale_bps = parse(FISHING_PRICE_SCALE_BPS, value)?;
-            }
-            FISHING_WAIT_MIN_MS => timing.wait_min_ms = parse(FISHING_WAIT_MIN_MS, value)?,
-            FISHING_WAIT_MAX_MS => timing.wait_max_ms = parse(FISHING_WAIT_MAX_MS, value)?,
-            FISHING_WINDOW_MS => timing.window_ms = parse(FISHING_WINDOW_MS, value)?,
-            FISHING_WINDOW_MS_PER_LEVEL => {
-                timing.window_ms_per_level = parse(FISHING_WINDOW_MS_PER_LEVEL, value)?;
-            }
-            FISHING_GRACE_MS => timing.grace_ms = parse(FISHING_GRACE_MS, value)?,
-            FISHING_GRADE_VALUES => self.grade_values = array(FISHING_GRADE_VALUES, value)?,
-            FISHING_FIRST_CATCH_MULTIPLIER => {
-                self.first_catch_multiplier = parse(FISHING_FIRST_CATCH_MULTIPLIER, value)?;
-            }
-            FISHING_TODAYS_FISH_BONUS => {
-                self.todays_fish_bonus = parse(FISHING_TODAYS_FISH_BONUS, value)?;
-            }
-            FISHING_ENHANCE_BASE_COST => {
-                enhance.base_cost = parse(FISHING_ENHANCE_BASE_COST, value)?;
-            }
-            FISHING_ENHANCE_COST_GROWTH_BPS => {
-                enhance.cost_growth_bps = parse(FISHING_ENHANCE_COST_GROWTH_BPS, value)?;
-            }
-            FISHING_ENHANCE_SUCCESS_START_BPS => {
-                enhance.success_start_bps = parse(FISHING_ENHANCE_SUCCESS_START_BPS, value)?;
-            }
-            FISHING_ENHANCE_SUCCESS_STEP_BPS => {
-                enhance.success_step_bps = parse(FISHING_ENHANCE_SUCCESS_STEP_BPS, value)?;
-            }
-            FISHING_ENHANCE_SUCCESS_MIN_BPS => {
-                enhance.success_min_bps = parse(FISHING_ENHANCE_SUCCESS_MIN_BPS, value)?;
-            }
-            FISHING_ENHANCE_DROP_FROM_LEVEL => {
-                enhance.drop_from_level = parse(FISHING_ENHANCE_DROP_FROM_LEVEL, value)?;
-            }
-            FISHING_ENHANCE_MAX_LEVEL => {
-                enhance.max_level = parse(FISHING_ENHANCE_MAX_LEVEL, value)?;
-            }
-            FISHING_STORAGE_CAPACITIES => {
-                self.storage_capacities = list(FISHING_STORAGE_CAPACITIES, value)?;
-            }
-            FISHING_STORAGE_COSTS => self.storage_costs = list(FISHING_STORAGE_COSTS, value)?,
-            FISHING_STORAGE_NAMES => self.storage_names = names(FISHING_STORAGE_NAMES, value)?,
-            FISHING_AQUARIUM_BASE_SLOTS => {
-                self.aquarium_base_slots = parse(FISHING_AQUARIUM_BASE_SLOTS, value)?;
-            }
-            FISHING_AQUARIUM_SLOT_COSTS => {
-                self.aquarium_slot_costs = list(FISHING_AQUARIUM_SLOT_COSTS, value)?;
-            }
-            FISHING_BOTTLE_COST => bottle.cost = parse(FISHING_BOTTLE_COST, value)?,
-            FISHING_BOTTLE_MAX_CHARS => bottle.max_chars = parse(FISHING_BOTTLE_MAX_CHARS, value)?,
-            FISHING_BOTTLE_CATCH_BPS => bottle.catch_bps = parse(FISHING_BOTTLE_CATCH_BPS, value)?,
-            FISHING_BOTTLE_GIFT_BPS => bottle.gift_bps = parse(FISHING_BOTTLE_GIFT_BPS, value)?,
-            FISHING_BOTTLE_GIFT_AMOUNT => {
-                bottle.gift_amount = parse(FISHING_BOTTLE_GIFT_AMOUNT, value)?;
-            }
-            FISHING_DUEL_CASTS => duel.casts = parse(FISHING_DUEL_CASTS, value)?,
-            FISHING_DUEL_ACCEPT_SECONDS => {
-                duel.accept_seconds = parse(FISHING_DUEL_ACCEPT_SECONDS, value)?;
-            }
-            FISHING_DUEL_DURATION_SECONDS => {
-                duel.duration_seconds = parse(FISHING_DUEL_DURATION_SECONDS, value)?;
-            }
-            FISHING_ANNOUNCE_MIN_GRADE => {
-                self.announce_min_grade = Grade::from_key(value).ok_or(SettingsError::Invalid {
-                    key: FISHING_ANNOUNCE_MIN_GRADE,
-                })?;
-            }
-            _ => {}
-        }
-        Ok(())
     }
 
     fn validate(&self) -> Result<(), SettingsError> {
@@ -315,13 +276,7 @@ fn names(key: &'static str, value: &str) -> Result<Vec<String>, SettingsError> {
         .collect()
 }
 
-fn sale_tiers(
-    current: &[SaleTier],
-    limits: Option<Vec<i64>>,
-    bps: Option<Vec<u32>>,
-) -> Result<Vec<SaleTier>, SettingsError> {
-    let limits = limits.unwrap_or_else(|| current.iter().filter_map(|t| t.up_to).collect());
-    let bps = bps.unwrap_or_else(|| current.iter().map(|t| t.bps).collect());
+fn sale_tiers(limits: Vec<i64>, bps: Vec<u32>) -> Result<Vec<SaleTier>, SettingsError> {
     if bps.len() != limits.len() + 1 {
         return Err(SettingsError::Invalid {
             key: FISHING_SALE_TIER_BPS,
@@ -346,18 +301,25 @@ fn sale_tiers(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{SETTINGS, with};
 
     #[test]
-    fn empty_entries_use_defaults() {
+    fn missing_key_is_an_error() {
+        let entries = SETTINGS
+            .iter()
+            .copied()
+            .filter(|(k, _)| *k != FISHING_BOTTLE_COST);
         assert_eq!(
-            FishingSettings::from_entries([]),
-            Ok(FishingSettings::default())
+            FishingSettings::from_entries(entries),
+            Err(SettingsError::Missing {
+                key: FISHING_BOTTLE_COST
+            })
         );
     }
 
     #[test]
     fn overrides_scalars_and_lists() {
-        let settings = FishingSettings::from_entries([
+        let settings = FishingSettings::from_entries(with(&[
             (FISHING_GRADE_WEIGHTS, "1, 2, 3, 4, 5, 6"),
             (FISHING_WINDOW_MS, "1500"),
             (FISHING_PRICE_SCALE_BPS, "500"),
@@ -366,7 +328,7 @@ mod tests {
             (FISHING_STORAGE_NAMES, "통, 큰 통"),
             (FISHING_ANNOUNCE_MIN_GRADE, "epic"),
             (FISHING_BOTTLE_MAX_CHARS, "200"),
-        ])
+        ]))
         .unwrap();
         assert_eq!(settings.catch.grade_weights, [1, 2, 3, 4, 5, 6]);
         assert_eq!(settings.timing.window_ms, 1_500);
@@ -379,10 +341,10 @@ mod tests {
 
     #[test]
     fn sale_tiers_combine_limits_and_rates() {
-        let settings = FishingSettings::from_entries([
+        let settings = FishingSettings::from_entries(with(&[
             (FISHING_SALE_TIER_LIMITS, "100"),
             (FISHING_SALE_TIER_BPS, "10000,1000"),
-        ])
+        ]))
         .unwrap();
         assert_eq!(
             settings.sale_tiers,
@@ -398,16 +360,16 @@ mod tests {
             ]
         );
         assert_eq!(
-            FishingSettings::from_entries([(FISHING_SALE_TIER_BPS, "10000")]),
+            FishingSettings::from_entries(with(&[(FISHING_SALE_TIER_BPS, "10000")])),
             Err(SettingsError::Invalid {
                 key: FISHING_SALE_TIER_BPS
             })
         );
         assert_eq!(
-            FishingSettings::from_entries([
+            FishingSettings::from_entries(with(&[
                 (FISHING_SALE_TIER_LIMITS, "800,400"),
                 (FISHING_SALE_TIER_BPS, "1,1,1"),
-            ]),
+            ])),
             Err(SettingsError::Invalid {
                 key: FISHING_SALE_TIER_LIMITS
             })
@@ -417,23 +379,23 @@ mod tests {
     #[test]
     fn rejects_mismatched_storage_lists() {
         assert_eq!(
-            FishingSettings::from_entries([(FISHING_STORAGE_COSTS, "1,2")]),
+            FishingSettings::from_entries(with(&[(FISHING_STORAGE_COSTS, "1,2")])),
             Err(SettingsError::Invalid {
                 key: FISHING_STORAGE_COSTS
             })
         );
         assert_eq!(
-            FishingSettings::from_entries([(FISHING_STORAGE_NAMES, "a,b")]),
+            FishingSettings::from_entries(with(&[(FISHING_STORAGE_NAMES, "a,b")])),
             Err(SettingsError::Invalid {
                 key: FISHING_STORAGE_NAMES
             })
         );
         assert_eq!(
-            FishingSettings::from_entries([
+            FishingSettings::from_entries(with(&[
                 (FISHING_STORAGE_CAPACITIES, "50,50"),
                 (FISHING_STORAGE_COSTS, "1"),
                 (FISHING_STORAGE_NAMES, "a,b"),
-            ]),
+            ])),
             Err(SettingsError::Invalid {
                 key: FISHING_STORAGE_CAPACITIES
             })
@@ -451,7 +413,7 @@ mod tests {
         ];
         for (key, value) in cases {
             assert_eq!(
-                FishingSettings::from_entries([(key, value)]),
+                FishingSettings::from_entries(with(&[(key, value)])),
                 Err(SettingsError::Invalid { key }),
                 "{key} = {value:?}"
             );
@@ -460,7 +422,7 @@ mod tests {
 
     #[test]
     fn aquarium_slots_grow_with_level() {
-        let settings = FishingSettings::default();
+        let settings = FishingSettings::from_entries(SETTINGS.iter().copied()).unwrap();
         assert_eq!(settings.aquarium_slots(0), 3);
         assert_eq!(settings.aquarium_slots(2), 5);
     }

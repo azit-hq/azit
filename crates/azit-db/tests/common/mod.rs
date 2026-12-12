@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 use azit_core::checkin::{Checkin, CheckinError, CheckinReward, CheckinRng};
+use azit_core::fixtures::DAY_OFFSET;
 use azit_core::settings::CheckinSettings;
 use azit_core::user::UserId;
 use azit_db::wallet::{self, WalletError};
@@ -23,7 +24,7 @@ pub async fn checkin(
             bonus: CHECKIN_REWARD,
             bonus_bps: 0,
         },
-        ..CheckinSettings::default()
+        day_offset: DAY_OFFSET,
     };
     wallet::checkin(conn, user, now, &settings, &mut NoBonus).await
 }
