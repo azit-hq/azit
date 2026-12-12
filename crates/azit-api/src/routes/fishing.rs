@@ -258,31 +258,6 @@ pub struct SaleGradeView {
     pub raw: i64,
 }
 
-/// 판매 미리보기 요청
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct SellPreviewRequest {
-    pub items: Vec<SellItem>,
-}
-
-/// 미리 볼 판매 한 묶음
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct SellItem {
-    pub species_id: i64,
-    pub length: i32,
-    pub quantity: i64,
-}
-
-/// 판매 미리보기 응답
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct SellPreviewResponse {
-    /// 체감 전 가치 합계
-    pub raw: i64,
-    /// 한 번에 팔면 받는 금액
-    pub payout: i64,
-    pub parts: Vec<SalePartView>,
-    pub sale: SaleStatusView,
-}
-
 /// 판매 응답
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct SellResponse {
@@ -635,56 +610,6 @@ pub async fn get_storage(
             .into_iter()
             .map(|stack| stack_view(stack, sold_today, &settings))
             .collect(),
-    }))
-}
-
-/// 지금 팔면 얼마를 받는지 미리 봅니다. 돈은 움직이지 않습니다.
-#[utoipa::path(
-    post,
-    path = "/v1/fishing/sell/preview",
-    tag = "fishing",
-    params(ActAsHeader),
-    request_body = SellPreviewRequest,
-    responses(
-        (status = 200, description = "성공", body = SellPreviewResponse),
-        (status = "4XX", description = "요청 오류", body = ErrorBody),
-    ),
-    security(("service_key" = []))
-)]
-pub async fn preview_sell(
-    State(state): State<AppState>,
-    Actor(user): Actor,
-    body: Bytes,
-) -> Result<Json<SellPreviewResponse>, ApiError> {
-    let req: SellPreviewRequest =
-        serde_json::from_slice(&body).map_err(|_| ApiError::INVALID_REQUEST)?;
-    if req.items.is_empty() || req.items.iter().any(|item| item.quantity <= 0) {
-        return Err(ApiError::INVALID_REQUEST);
-    }
-    let mut conn = state.pool.acquire().await?;
-    let settings = settings::fishing(&mut conn).await?;
-    let (day, resets_at) = settings::day_bounds(&mut conn, Utc::now()).await?;
-    let sold_today = fishing_shop::sold_today(&mut conn, user, day).await?;
-    drop(conn);
-    let storage = fishing::storage(&state.pool, user, &settings).await?;
-    let raw = req.items.iter().try_fold(0_i64, |sum, item| {
-        let stack = storage
-            .stacks
-            .iter()
-            .find(|s| s.species.species.id.0 == item.species_id && s.length == item.length)
-            .filter(|s| s.quantity >= item.quantity)
-            .ok_or(FishError::FishNotFound)?;
-        stack
-            .value
-            .checked_mul(item.quantity)
-            .and_then(|value| value.checked_add(sum))
-            .ok_or(FishError::Overflow)
-    })?;
-    Ok(Json(SellPreviewResponse {
-        raw,
-        payout: sale_value(raw, sold_today, &settings),
-        parts: part_views(raw, sold_today, &settings),
-        sale: sale_status(sold_today, resets_at, &settings),
     }))
 }
 

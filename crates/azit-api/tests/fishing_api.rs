@@ -494,40 +494,6 @@ async fn sale_value_follows_daily_tiers(pool: PgPool) {
     );
     assert_eq!(storage.body["stacks"][0]["sale_value"], 100);
 
-    let species_id = &reel.body["fish"]["species"]["id"];
-    let preview = send(
-        &app,
-        "POST",
-        "/v1/fishing/sell/preview",
-        ALICE,
-        None,
-        json!({ "items": [{ "species_id": species_id, "length": 100, "quantity": 5 }] }),
-    )
-    .await;
-    assert_eq!(preview.status, StatusCode::OK, "{}", preview.body);
-    assert_eq!(preview.body["raw"], 500);
-    assert_eq!(preview.body["payout"], 450);
-    assert_eq!(
-        preview.body["parts"],
-        json!([{ "raw": 400, "bps": 10_000 }, { "raw": 100, "bps": 5_000 }])
-    );
-    let too_many = send(
-        &app,
-        "POST",
-        "/v1/fishing/sell/preview",
-        ALICE,
-        None,
-        json!({ "items": [{ "species_id": species_id, "length": 100, "quantity": 6 }] }),
-    )
-    .await;
-    assert_eq!(
-        too_many.status,
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "{}",
-        too_many.body
-    );
-    assert_eq!(too_many.body["error"]["code"], "FISH_NOT_FOUND");
-
     let sell = send(
         &app,
         "POST",
