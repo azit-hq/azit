@@ -12,6 +12,8 @@ from azit_bot.fishing_api import (
     CaughtFish,
     Dex,
     DexEntry,
+    Duel,
+    LatestDuel,
     Reel,
     Sale,
     SalePart,
@@ -326,3 +328,45 @@ async def test_result_view_sells_at_once_when_price_is_full() -> None:
 
     selling.fishing.sell.assert_awaited_once()
     assert [b.label for b in buttons(view)] == ["다시 던지기", "확률"]
+
+
+def finished_duel() -> Duel:
+    return Duel(
+        id="d1",
+        challenger_id="1",
+        opponent_id="2",
+        stake=100,
+        casts=3,
+        status="settled",
+        challenger_score=900,
+        opponent_score=300,
+        challenger_casts=3,
+        opponent_casts=3,
+        winner_id="1",
+        accept_by=datetime(2026, 12, 12, tzinfo=UTC),
+        ends_at=datetime(2026, 12, 12, 0, 30, tzinfo=UTC),
+    )
+
+
+async def test_cast_view_announces_duel_result_after_last_reel() -> None:
+    dueling = cog()
+    reel = caught_reel().model_copy(update={"duel_id": "d1"})
+    dueling.fishing = SimpleNamespace(
+        reel=AsyncMock(return_value=reel),
+        latest_duel=AsyncMock(return_value=LatestDuel(duel=finished_duel())),
+    )
+    dueling.currency = SimpleNamespace(refresh=AsyncMock())
+    view = CastView(dueling, ANGLER, cast(), None)  # type: ignore[arg-type]
+    view.followup = SimpleNamespace(send=AsyncMock())  # type: ignore[assignment]
+    interaction = SimpleNamespace(
+        id=9, message=None, response=SimpleNamespace(edit_message=AsyncMock())
+    )
+
+    await view.reel(interaction)  # type: ignore[arg-type]
+
+    result = interaction.response.edit_message.await_args.kwargs["view"]
+    assert isinstance(result, ResultView)
+    assert "⚔️ 대결 3/3번째 · 나 **900톨** vs <@2> **300톨** (3/3번)" in (result.card.body or "")
+    view.followup.send.assert_awaited_once()  # type: ignore[attr-defined]
+    mentions = view.followup.send.await_args.kwargs["allowed_mentions"]  # type: ignore[attr-defined]
+    assert {user.id for user in mentions.users} == {1, 2}

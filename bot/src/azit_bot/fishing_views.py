@@ -24,6 +24,7 @@ from azit_bot.fishing_text import (
     dex_card,
     dex_page_count,
     duel_card,
+    duel_progress,
     format_length,
     reel_card,
     species_label,
@@ -81,6 +82,8 @@ class CastView(OwnedLayoutView):
         self.spot = spot
         self.bitten = False
         self.message: Editable | None = None
+        # 대결 결과를 새 메시지로 올릴 때 씁니다.
+        self.followup: discord.Webhook | None = None
         # 입질 표시와 챔질 결과가 같은 메시지를 고치므로
         # 늦게 온 입질 화면이 결과를 덮지 않게 합니다.
         self.lock = asyncio.Lock()
@@ -144,20 +147,24 @@ class CastView(OwnedLayoutView):
             except ApiError as err:
                 await interaction.response.edit_message(view=self.error_view(err.message))
                 return
-            view = ResultView(self.cog, self.angler, self.cast, self.spot, result)
+            duel = await self.duel_after(result)
+            view = ResultView(self.cog, self.angler, self.cast, self.spot, result, duel)
             await interaction.response.edit_message(view=view, allowed_mentions=NO_MENTIONS)
             view.message = interaction.message
+            await self.announce_if_settled(duel)
 
     async def on_timeout(self) -> None:
         if self.message is None:
             return
         async with self.lock:
+            duel: Duel | None = None
             try:
                 result = await self.cog.fishing.reel(
                     self.owner_id, f"timeout-{self.cast.cast_id}", self.cast.cast_id
                 )
+                duel = await self.duel_after(result)
                 view: discord.ui.LayoutView = ResultView(
-                    self.cog, self.angler, self.cast, self.spot, result
+                    self.cog, self.angler, self.cast, self.spot, result, duel
                 )
             except ApiError as err:
                 view = self.error_view(err.message)
@@ -167,6 +174,33 @@ class CastView(OwnedLayoutView):
                 await self.message.edit(view=view, allowed_mentions=NO_MENTIONS)
             except discord.HTTPException as err:
                 log.warning("failed to close fishing cast: %s", err.status)
+            await self.announce_if_settled(duel)
+
+    async def duel_after(self, result: Reel) -> Duel | None:
+        """대결 중인 낚시였으면 점수가 반영된 대결 상태를 불러옵니다."""
+        if result.duel_id is None:
+            return None
+        try:
+            latest = await self.cog.fishing.latest_duel(self.owner_id)
+        except ApiError as err:
+            log.warning("failed to load duel after reel: %s", err.code)
+            return None
+        if latest.duel is None or latest.duel.id != result.duel_id:
+            return None
+        return latest.duel
+
+    async def announce_if_settled(self, duel: Duel | None) -> None:
+        """이 낚시로 대결이 끝났으면 두 사람을 불러 결과 카드를 채널에 올립니다."""
+        if duel is None or duel.status != "settled" or self.followup is None:
+            return
+        players = [discord.Object(int(duel.challenger_id)), discord.Object(int(duel.opponent_id))]
+        try:
+            await self.followup.send(
+                view=card_view(duel_card(duel, self.cog.money)),
+                allowed_mentions=discord.AllowedMentions(users=players),
+            )
+        except discord.HTTPException as err:
+            log.warning("failed to announce duel result: %s", err.status)
 
     def error_view(self, message: str) -> discord.ui.LayoutView:
         card = Card(
@@ -189,6 +223,7 @@ class ResultView(OwnedLayoutView):
         cast: Cast,
         spot: str | None,
         result: Reel,
+        duel: Duel | None = None,
     ) -> None:
         super().__init__(angler.id, timeout=RESULT_TIMEOUT)
         self.cog = cog
@@ -199,6 +234,7 @@ class ResultView(OwnedLayoutView):
             cog.money,
             angler_header(angler.id, cast.spot_name),
             avatar_url(angler),
+            None if duel is None else duel_progress(duel, angler.id, cog.money),
         )
         self.fish = result.fish if result.outcome == "caught" else None
         # 판매가가 깎일 때 한 번 더 묻는 동안의 미리보기
@@ -661,7 +697,7 @@ class DuelView(discord.ui.LayoutView):
             await send_error(interaction, err.message)
             return
         self.stop()
-        card = duel_card(duel, self.cog.money, "`/낚시 시작`으로 대결을 시작하세요!")
+        card = duel_card(duel, self.cog.money, "⚔️ 대결 시작! 각자 `/낚시 시작`으로 낚시하세요.")
         await interaction.response.edit_message(view=card_view(card), allowed_mentions=NO_MENTIONS)
 
     async def decline(self, interaction: discord.Interaction) -> None:
