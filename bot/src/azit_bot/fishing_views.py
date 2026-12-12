@@ -19,6 +19,7 @@ from azit_bot.fishing_api import (
 )
 from azit_bot.fishing_text import (
     GRADE_LABELS,
+    angler_header,
     aquarium_card,
     dex_card,
     dex_page_count,
@@ -36,6 +37,7 @@ from azit_bot.ui import (
     ACCENT_WATER,
     Card,
     OwnedLayoutView,
+    avatar_url,
     card_view,
     container,
     send_error,
@@ -57,6 +59,7 @@ NO_MENTIONS = discord.AllowedMentions.none()
 # 낚시터 하나가 컴포넌트 세 개를 써서 메시지 한도(40개)를 넘지 않는 개수입니다.
 SPOT_LIMIT = 10
 LETTER_MAX_LENGTH = 1000
+CAST_TIP = "너무 일찍 들면 물고기가 달아나요"
 # 화면 사이를 오가는 버튼: key → (이름, 이모지)
 PANELS = {"storage": ("보관함", "🧺"), "dex": ("도감", "📖"), "aquarium": ("수족관", "🐠")}
 
@@ -89,14 +92,23 @@ class CastView(OwnedLayoutView):
                 "❗ 입질이 왔습니다!",
                 "찌가 쑥 들어갔습니다. 지금 챔질하세요!",
                 ACCENT_SUCCESS,
-                self.footer(),
+                CAST_TIP,
+                header=self.header(),
+                thumbnail=avatar_url(self.angler),
             )
             button = discord.ui.Button(label="챔질!", emoji="🎣", style=discord.ButtonStyle.success)
         else:
             body = "찌가 물 위에 떠 있습니다..."
             if self.cast.rod_granted:
                 body += "\n처음 낚시라 +0 낚싯대를 받았습니다."
-            card = Card(f"🌊 {self.cast.spot_name}", body, ACCENT_WATER, self.footer())
+            card = Card(
+                "🌊 입질을 기다리는 중",
+                body,
+                ACCENT_WATER,
+                CAST_TIP,
+                header=self.header(),
+                thumbnail=avatar_url(self.angler),
+            )
             button = discord.ui.Button(
                 label="낚싯대 들기", emoji="🎣", style=discord.ButtonStyle.secondary
             )
@@ -104,11 +116,8 @@ class CastView(OwnedLayoutView):
         self.clear_items()
         self.add_item(container(card, discord.ui.ActionRow(button)))
 
-    def footer(self) -> str:
-        return (
-            f"{self.angler.display_name}님의 낚싯대 +{self.cast.rod_level}"
-            " · 너무 일찍 들면 물고기가 달아나요"
-        )
+    def header(self) -> str:
+        return angler_header(self.angler.id, self.cast.spot_name, self.cast.rod_level)
 
     async def show_bite(self) -> bool:
         """입질 화면으로 바꿉니다. 이미 챔질했거나 고치지 못했으면 False입니다."""
@@ -160,7 +169,14 @@ class CastView(OwnedLayoutView):
                 log.warning("failed to close fishing cast: %s", err.status)
 
     def error_view(self, message: str) -> discord.ui.LayoutView:
-        return card_view(Card("⚠️ 낚시를 마치지 못했습니다", message, ACCENT_DANGER, self.footer()))
+        card = Card(
+            "⚠️ 낚시를 마치지 못했습니다",
+            message,
+            ACCENT_DANGER,
+            header=self.header(),
+            thumbnail=avatar_url(self.angler),
+        )
+        return card_view(card)
 
 
 class ResultView(OwnedLayoutView):
@@ -178,7 +194,12 @@ class ResultView(OwnedLayoutView):
         self.cog = cog
         self.angler = angler
         self.spot = spot
-        self.card = reel_card(result, cog.money, angler.display_name, cast.spot_name)
+        self.card = reel_card(
+            result,
+            cog.money,
+            angler_header(angler.id, cast.spot_name),
+            avatar_url(angler),
+        )
         self.fish = result.fish if result.outcome == "caught" else None
         # 판매가가 깎일 때 한 번 더 묻는 동안의 미리보기
         self.pending: SellPreview | None = None
