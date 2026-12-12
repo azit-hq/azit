@@ -3,7 +3,7 @@ import logging
 import discord
 from discord.ext import commands
 
-from azit_bot import wallet_app
+from azit_bot import coin_app, wallet_app
 from azit_bot.api import AzitClient
 from azit_bot.config import Settings
 from azit_bot.currency import Currency
@@ -40,7 +40,7 @@ class AzitBot(commands.Bot):
         wallet = Wallet(deps)
         await self.add_cog(wallet)
         self.tree.add_command(wallet.send_menu)
-        game = Game(self.api, self.currency)
+        game = Game(deps)
         await self.add_cog(game)
         fishing = Fishing(fishing_api, self.currency)
         await self.add_cog(fishing)
@@ -48,8 +48,14 @@ class AzitBot(commands.Bot):
         async def open_wallet(interaction: discord.Interaction, kind: str) -> None:
             await open_card(interaction, lambda: wallet_app.home(deps, interaction.user))
 
+        async def open_coin(interaction: discord.Interaction, kind: str) -> None:
+            nonce = str(interaction.id)
+            await open_card(
+                interaction, lambda: coin_app.board(deps, interaction.user, nonce=nonce)
+            )
+
         ReopenButton.openers.update(
-            {"wallet": open_wallet, "coin": game.open_panel}
+            {"wallet": open_wallet, "coin": open_coin}
             | dict.fromkeys(("home", "spots", "storage", "dex", "aquarium"), fishing.open_screen)
         )
         self.add_dynamic_items(ReopenButton)
