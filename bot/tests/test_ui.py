@@ -2,14 +2,19 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import discord
+import pytest
 
+from azit_bot.router import Key, button
 from azit_bot.ui import (
     ACCENT_DANGER,
     EXPIRED_MESSAGE,
     Card,
+    Screen,
     answer_unhandled,
     card_view,
     container,
+    row,
+    tab_bar,
 )
 
 
@@ -80,3 +85,16 @@ async def test_answered_click_is_left_alone() -> None:
     await answer_unhandled(click, grace=0)  # type: ignore[arg-type]
 
     click.response.send_message.assert_not_called()
+
+
+def test_screen_rejects_duplicate_custom_ids() -> None:
+    screen = Screen(
+        tag="<@1>",
+        accent=ACCENT_DANGER,
+        title="제목",
+        tabs=tab_bar("wal", 1, {"home": ("지갑", "💰")}, ""),
+        actions=(row(button(Key("wal", "home", 1), "취소")),),
+    )
+
+    with pytest.raises(ValueError, match="duplicate custom_id"):
+        screen.view()

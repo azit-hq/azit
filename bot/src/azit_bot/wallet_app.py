@@ -124,9 +124,9 @@ def ledger_screen(deps: Deps, user: User, page: LedgerPage, balance: int, *, fir
         footer=footer,
         actions=(
             row(
-                button(Key(APP, "ledger", user.id), "최근", emoji="◀️", disabled=first),
+                button(Key(APP, "ledger", user.id, "latest"), "최근", emoji="◀️", disabled=first),
                 button(
-                    Key(APP, "ledger", user.id, "" if older is None else str(older)),
+                    Key(APP, "ledger", user.id, "end" if older is None else str(older)),
                     "이전",
                     emoji="▶️",
                     disabled=older is None,
@@ -194,7 +194,7 @@ async def confirm(deps: Deps, user: User, to: User, amount: int, nonce: str) -> 
         tabs=tab_bar(APP, user.id, TABS, ""),
         title="💸 이대로 보낼까요?",
         body=body,
-        actions=(row(send, button(Key(APP, "home", user.id), "취소")),),
+        actions=(row(send, button(Key(APP, "home", user.id, "cancel"), "취소")),),
     )
 
 
@@ -209,7 +209,7 @@ class TransferModal(discord.ui.Modal, title="💸 송금"):
             self.add_item(discord.ui.TextDisplay(f"지금 잔액 **{balance}**"))
         self.picker: discord.ui.UserSelect | None = None
         if recipient is None:
-            self.picker = discord.ui.UserSelect(placeholder="멤버 고르기", required=True)
+            self.picker = discord.ui.UserSelect(placeholder="이름을 입력해 찾기", required=True)
             self.add_item(discord.ui.Label(text="받는 사람", component=self.picker))
         self.amount = discord.ui.TextInput(placeholder="5000", min_length=1, max_length=25)
         label = "금액" if recipient is None else f"{recipient.display_name}님에게 보낼 금액"

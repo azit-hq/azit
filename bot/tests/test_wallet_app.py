@@ -89,7 +89,7 @@ async def test_ledger_pages_with_cursor_in_the_button() -> None:
     d.api.ledger.assert_awaited_once_with(1, before=9)
     view = shown(p.interaction)
     assert "이 쪽 합계 +30톨" in texts(view)
-    assert ("최근", "az1:wal:ledger:1:", False) in buttons(view)
+    assert ("최근", "az1:wal:ledger:1:latest", False) in buttons(view)
     assert ("이전", "az1:wal:ledger:1:5", False) in buttons(view)
 
 
