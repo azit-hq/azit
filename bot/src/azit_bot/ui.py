@@ -161,6 +161,7 @@ class Screen:
             box.add_item(item)
         view = discord.ui.LayoutView(timeout=None)
         view.add_item(box)
+        _check_unique_ids(view)
         return view
 
 
@@ -174,3 +175,15 @@ def row(*items: discord.ui.Item) -> discord.ui.ActionRow:
     for item in items:
         action_row.add_item(item)
     return action_row
+
+
+def _check_unique_ids(view: discord.ui.LayoutView) -> None:
+    # Discord는 custom_id가 겹치는 메시지를 400으로 거부해서, 보내기 전에 막습니다.
+    seen: set[str] = set()
+    for item in view.walk_children():
+        custom_id = getattr(item, "custom_id", None)
+        if not custom_id:
+            continue
+        if custom_id in seen:
+            raise ValueError(f"duplicate custom_id: {custom_id!r}")
+        seen.add(custom_id)
