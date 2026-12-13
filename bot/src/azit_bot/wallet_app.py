@@ -1,4 +1,4 @@
-"""지갑 앱: 지갑 · 거래 내역 · 가방 탭과 송금 입력창"""
+"""지갑 앱: 지갑 허브에서 거래 내역·가방으로 들어갔다가 [돌아가기]로 나옵니다."""
 
 from __future__ import annotations
 
@@ -15,24 +15,23 @@ from azit_bot.router import NO_MENTIONS, Deps, Key, Press, Router, button
 from azit_bot.sale_text import Money
 from azit_bot.storage_text import format_items
 from azit_bot.ui import (
+    ACCENT_BIG,
+    ACCENT_NEUTRAL,
+    ACCENT_OK,
     ACCENT_WALLET,
     Card,
-    Screen,
-    Tabs,
+    Page,
     avatar_url,
+    back_button,
+    balance_line,
     info_button,
-    name_tag,
+    item_line,
     notice,
+    object_particle,
     row,
-    tab_bar,
 )
 
 APP = "wal"
-TABS: Tabs = {
-    "home": ("지갑", "💰"),
-    "ledger": ("거래 내역", "📒"),
-    "bag": ("가방", "🎒"),
-}
 RECENT_COUNT = 3
 INVALID_AMOUNT_MESSAGE = "보낼 금액은 1 이상의 숫자로 적어 주세요. (예: 5000, 5,000)"
 PICK_RECIPIENT_MESSAGE = "받는 사람을 골라 주세요."
@@ -59,26 +58,26 @@ log = logging.getLogger(__name__)
 type User = discord.User | discord.Member
 
 
-async def home(deps: Deps, user: User, note: str | None = None) -> discord.ui.LayoutView:
-    """잔액과 최근 거래, [출석하기] [송금]이 있는 첫 화면입니다."""
+async def home(deps: Deps, user: User) -> discord.ui.LayoutView:
+    """지갑 허브입니다. 위는 잔액과 최근 거래, 아래는 이동 줄과 실행 줄입니다."""
     wallet, recent = await asyncio.gather(
         deps.api.wallet(user.id), deps.api.ledger(user.id, RECENT_COUNT)
     )
     await deps.currency.refresh(user.id)
     money = deps.money
-    lines = [f"## {money(wallet.balance)}"]
-    if note:
-        lines.insert(0, note)
+    body = balance_line(money(wallet.balance))
     if recent.entries:
-        lines.append("-# 최근: " + " · ".join(_short_entry(e, money) for e in recent.entries))
-    return Screen(
-        tag=name_tag(user.id, "지갑"),
+        body += "\n-# 최근 거래 " + " · ".join(_short_entry(e, money) for e in recent.entries)
+    return Page(
+        title=f"💰 {user.display_name}의 지갑",
         accent=ACCENT_WALLET,
-        avatar=avatar_url(user),
-        tabs=tab_bar(APP, user.id, TABS, "home"),
-        title="💰 지갑",
-        body="\n".join(lines),
+        body=body,
+        thumbnail=avatar_url(user),
         actions=(
+            row(
+                button(Key(APP, "ledger", user.id), "거래 내역", emoji="📒"),
+                button(Key(APP, "bag", user.id), "가방", emoji="🎒"),
+            ),
             row(
                 button(
                     Key(APP, "checkin", user.id),
@@ -100,35 +99,27 @@ async def home(deps: Deps, user: User, note: str | None = None) -> discord.ui.La
 
 async def ledger(deps: Deps, user: User, before: int | None = None) -> discord.ui.LayoutView:
     """거래 내역 한 쪽입니다. 쪽 위치는 버튼에 들어 있어서 하루 뒤에도 넘길 수 있습니다."""
-    page, wallet = await asyncio.gather(
-        deps.api.ledger(user.id, before=before), deps.api.wallet(user.id)
-    )
+    page = await deps.api.ledger(user.id, before=before)
     await deps.currency.refresh(user.id)
-    return ledger_screen(deps, user, page, wallet.balance, first=before is None).view()
+    return ledger_page(deps, user, page, first=before is None).view()
 
 
-def ledger_screen(deps: Deps, user: User, page: LedgerPage, balance: int, *, first: bool) -> Screen:
+def ledger_page(deps: Deps, user: User, page: LedgerPage, *, first: bool) -> Page:
     money = deps.money
     lines = [_ledger_line(e, money) for e in page.entries]
-    body = "\n".join(lines) or "거래 내역이 없습니다."
-    total = sum(e.amount for e in page.entries)
-    footer = f"이 쪽 합계 {_signed(total, money)} · 잔액 {money(balance)}"
     older = page.next_before
-    return Screen(
-        tag=name_tag(user.id, "지갑", "거래 내역"),
-        accent=ACCENT_WALLET,
-        avatar=avatar_url(user),
-        tabs=tab_bar(APP, user.id, TABS, "ledger"),
+    return Page(
         title="📒 거래 내역",
-        body=body,
-        footer=footer,
+        body="\n".join(lines) or "거래 내역이 없습니다.",
+        footer=f"이 쪽 합계 {_signed(sum(e.amount for e in page.entries), money)}",
         actions=(
             row(
-                button(Key(APP, "ledger", user.id, "latest"), "최근", emoji="◀️", disabled=first),
+                back_button(Key(APP, "home", user.id)),
+                button(Key(APP, "ledger", user.id, "latest"), "최근", emoji="⏮", disabled=first),
                 button(
                     Key(APP, "ledger", user.id, "end" if older is None else str(older)),
                     "이전",
-                    emoji="▶️",
+                    emoji="▶",
                     disabled=older is None,
                 ),
             ),
@@ -142,59 +133,72 @@ async def bag(deps: Deps, user: User) -> discord.ui.LayoutView:
         deps.api.inventory(user.id), deps.fishing.storage(user.id)
     )
     fish_ids = {s.species.id for s in storage.stacks}
-    return Screen(
-        tag=name_tag(user.id, "지갑", "가방"),
-        accent=ACCENT_WALLET,
-        avatar=avatar_url(user),
-        tabs=tab_bar(APP, user.id, TABS, "bag"),
+    return Page(
         title="🎒 가방",
         body=format_items(inventory.entries, fish_ids),
-        footer=f"물고기 {storage.held:,}마리는 낚시 보관함에 있어요 (`/낚시 보관함`)",
+        footer=f"물고기 {storage.held:,}마리는 낚시 보관함에 있어요 (`/낚시`)",
+        actions=(row(back_button(Key(APP, "home", user.id))),),
     ).view()
 
 
-async def checkin(deps: Deps, user: User, key: str) -> discord.ui.LayoutView:
-    """출석하고 결과를 지갑 첫 화면 맨 위에 적습니다."""
+async def checkin(
+    deps: Deps, user: User, key: str, *, from_hub: bool = False
+) -> discord.ui.LayoutView:
+    """출석 결과 카드입니다. 허브에서 눌렀으면 [돌아가기]를 붙입니다."""
     result = await deps.api.checkin(user.id, key)
-    return await home(deps, user, checkin_note(result, deps))
+    await deps.currency.refresh(user.id)
+    actions = (row(back_button(Key(APP, "home", user.id))),) if from_hub else ()
+    return checkin_page(result, deps.money, actions).view()
 
 
-def checkin_note(result: CheckinResult, deps: Deps) -> str:
-    reward = deps.money(result.reward)
+def checkin_page(result: CheckinResult, money: Money, actions: tuple = ()) -> Page:
+    reward = money(result.reward)
     if result.bonus:
-        return f"🎉 **보너스 당첨! +{reward}** 출석 완료"
-    return f"✅ **+{reward}** 출석 완료"
+        title, accent, note = f"✨ 출석 대박! +{reward}", ACCENT_BIG, "보너스에 당첨됐어요!"
+    else:
+        day = f"{result.date.month}월 {result.date.day}일"
+        title, accent, note = f"📅 {day} 출석 완료! +{reward}", ACCENT_OK, None
+    body = balance_line(money(result.balance), result.reward, money)
+    if note:
+        body = f"{note}\n{body}"
+    return Page(
+        title=title,
+        accent=accent,
+        body=body,
+        footer="내일 다시 출석할 수 있어요",
+        actions=actions,
+        large=result.bonus,
+    )
 
 
-async def confirm(deps: Deps, user: User, to: User, amount: int, nonce: str) -> Screen:
-    """보내기 전 확인 화면입니다. 버튼에 받는 사람·금액·멱등키가 들어 있습니다."""
+async def confirm(deps: Deps, user: User, to: User, amount: int, nonce: str) -> Page:
+    """보내기 전 확인 카드입니다. 금액이 적힌 초록 버튼에 받는 사람·금액·멱등키가 들어 있습니다."""
     wallet = await deps.api.wallet(user.id)
     money = deps.money
     after = wallet.balance - amount
-    body = f"<@{to.id}>에게 **{money(amount)}** 보내기"
+    body = f"<@{to.id}>님에게 **{money(amount)}**{object_particle(money(amount))[-1]} 보냅니다."
     if after >= 0:
-        body += f"\n-# 보낸 뒤 잔액 {money(after)}"
+        body += f" 되돌릴 수 없어요.\n보낸 뒤 {balance_line(money(after))}"
         send = button(
             Key(APP, "pay", user.id, f"{to.id}.{amount}.{int(to.bot)}.{nonce}"),
-            f"보내기 {money(amount)}",
+            f"{money(amount)} 보내기",
             emoji="💸",
             style=discord.ButtonStyle.success,
         )
     else:
+        body += f"\n{balance_line(money(wallet.balance))} · {money(-after)} 모자라요"
         send = button(
             Key(APP, "pay", user.id, "-"),
-            f"모자람 {money(-after)}",
-            style=discord.ButtonStyle.secondary,
+            f"{money(amount)} 보내기",
+            emoji="💸",
+            style=discord.ButtonStyle.success,
             disabled=True,
         )
-    return Screen(
-        tag=name_tag(user.id, "지갑", "송금", balance=money(wallet.balance)),
-        accent=ACCENT_WALLET,
-        avatar=avatar_url(user),
-        tabs=tab_bar(APP, user.id, TABS, ""),
-        title="💸 이대로 보낼까요?",
+    return Page(
+        title="💸 송금할까요?",
+        accent=ACCENT_NEUTRAL,
         body=body,
-        actions=(row(send, button(Key(APP, "home", user.id, "cancel"), "취소")),),
+        actions=(row(button(Key(APP, "home", user.id, "cancel"), "취소"), send),),
     )
 
 
@@ -273,7 +277,10 @@ async def on_bag(press: Press) -> None:
 
 @Router.route(APP, "checkin")
 async def on_checkin(press: Press) -> None:
-    await _show(press, lambda: checkin(press.deps, press.user, str(press.interaction.id)))
+    await _show(
+        press,
+        lambda: checkin(press.deps, press.user, str(press.interaction.id), from_hub=True),
+    )
 
 
 @Router.route(APP, "send")
@@ -296,10 +303,10 @@ async def on_pay(press: Press) -> None:
     try:
         result = await deps.api.transfer(press.user.id, f"pay-{nonce}", to_id, amount, to_bot)
         await deps.currency.refresh(press.user.id)
-        view = await home(deps, press.user, f"💸 <@{to_id}>에게 **{deps.money(amount)}** 보냄")
     except ApiError as err:
         await press.error(err.message)
         return
+    view = sent_page(deps.money, press.user.id, to_id, result.amount, result.balance).view()
     await press.show(view)
     await press.interaction.followup.send(
         view=notice(
@@ -310,6 +317,19 @@ async def on_pay(press: Press) -> None:
             )
         ),
         allowed_mentions=discord.AllowedMentions(users=[discord.Object(to_id)]),
+    )
+
+
+def sent_page(money: Money, owner: int, to_id: int, amount: int, balance: int) -> Page:
+    sent = money(amount)
+    return Page(
+        title="💸 송금 완료",
+        accent=ACCENT_OK,
+        body=(
+            f"<@{to_id}>님에게 **{sent}**{object_particle(sent)[-1]} 보냈어요.\n"
+            f"{balance_line(money(balance), -amount, money)}"
+        ),
+        actions=(row(back_button(Key(APP, "home", owner))),),
     )
 
 
@@ -366,7 +386,10 @@ def _short_entry(entry: LedgerItem, money: Money) -> str:
 
 def _ledger_line(entry: LedgerItem, money: Money) -> str:
     stamp = int(entry.created_at.timestamp())
-    return f"`{_signed(entry.amount, money):>12}` {REASON_LABELS[entry.reason]} · <t:{stamp}:R>"
+    return item_line(
+        f"{_signed(entry.amount, money)} {REASON_LABELS[entry.reason]}",
+        f"<t:{stamp}:f> · 잔액 {money(entry.balance_after)}",
+    )
 
 
 def _signed(amount: int, money: Money) -> str:
