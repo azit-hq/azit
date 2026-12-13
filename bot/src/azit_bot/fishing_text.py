@@ -103,7 +103,7 @@ def reel_card(
 ) -> Card:
     """챔질 결과 카드를 만듭니다. `header`는 누구 낚시인지 보여 주는 맨 윗줄입니다.
 
-    `bottle_secret`이면 병 편지 내용을 빼고, 건진 사람에게 따로 보여 줍니다.
+    `bottle_secret`이면 병 편지 내용을 빼고, 채널 낚시 소식에 따로 공개합니다.
     """
     if reel.outcome == "too_early":
         card = Card(
@@ -198,7 +198,7 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: boo
         bottle = reel.bottle
         lines.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌어요.")
         if bottle_secret:
-            lines.append("-# 편지 내용은 건진 사람에게만 보여요.")
+            lines.append("-# 편지 내용은 아래 낚시 소식에 공개돼요.")
         else:
             lines.append(bottle_text(bottle.message))
         if bottle.gift > 0:
