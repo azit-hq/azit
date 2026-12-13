@@ -96,79 +96,9 @@ async def send_error(interaction: discord.Interaction, message: str) -> None:
     await interaction.response.send_message(message, ephemeral=True)
 
 
-type Tabs = dict[str, tuple[str, str]]
-
-
-def name_tag(user_id: int | str, *where: str, balance: str | None = None) -> str:
-    """공개 카드 첫 줄입니다. 멘션이지만 알림은 보내지 않습니다. (예: <@1> · 낚시 · 3번째 던지기)"""
-    text = " · ".join([f"<@{user_id}>", *where])
-    if balance is not None:
-        text += f" · 💰 {balance}"
-    return text
-
-
-def tab_bar(app: str, owner: int, tabs: Tabs, current: str) -> discord.ui.ActionRow:
-    """같은 앱 안의 화면을 오가는 버튼 줄입니다. 지금 화면은 파랗게 눌린 채로 둡니다."""
-    row: discord.ui.ActionRow = discord.ui.ActionRow()
-    for key, (label, emoji) in tabs.items():
-        here = key == current
-        row.add_item(
-            button(
-                Key(app, key, owner),
-                label,
-                emoji=emoji,
-                style=discord.ButtonStyle.primary if here else discord.ButtonStyle.secondary,
-                disabled=here,
-            )
-        )
-    return row
-
-
 def info_button(app: str, owner: int, topic: str, label: str) -> discord.ui.Item:
     """회색 ❔ 버튼입니다. 카드는 그대로 두고 누른 사람에게만 설명 창을 띄웁니다."""
     return button(Key(app, "info", owner, topic), label, emoji="❔")
-
-
-@dataclass(frozen=True)
-class Screen:
-    """앱 화면 한 장: 이름표 → 탭 줄 → 제목·본문 → 목록 → 바닥 글 → 행동 줄"""
-
-    tag: str
-    accent: discord.Colour
-    title: str
-    body: str | None = None
-    footer: str | None = None
-    avatar: str | None = None
-    tabs: discord.ui.ActionRow | None = None
-    items: tuple[discord.ui.Item, ...] = ()
-    actions: tuple[discord.ui.Item, ...] = ()
-    large: bool = False
-
-    def view(self) -> discord.ui.LayoutView:
-        """버튼은 전부 영구 버튼이라 뷰는 타임아웃 없이 한 번 쓰고 버립니다."""
-        box: discord.ui.Container = discord.ui.Container(accent_colour=self.accent)
-        tag = discord.ui.TextDisplay(self.tag)
-        if self.avatar:
-            box.add_item(discord.ui.Section(tag, accessory=discord.ui.Thumbnail(self.avatar)))
-        else:
-            box.add_item(tag)
-        if self.tabs is not None:
-            box.add_item(self.tabs)
-        box.add_item(discord.ui.Separator())
-        heading = "##" if self.large else "###"
-        box.add_item(discord.ui.TextDisplay(f"{heading} {self.title}"))
-        if self.body:
-            box.add_item(discord.ui.TextDisplay(self.body))
-        for item in self.items:
-            box.add_item(item)
-        if self.footer:
-            box.add_item(discord.ui.TextDisplay(f"-# {self.footer}"))
-        for item in self.actions:
-            box.add_item(item)
-        view = discord.ui.LayoutView(timeout=None)
-        view.add_item(box)
-        _check_unique_ids(view)
-        return view
 
 
 @dataclass(frozen=True)
@@ -183,16 +113,11 @@ class Page:
     footer: str | None = None
     actions: tuple[discord.ui.Item, ...] = ()
     large: bool = False
-    # 입질처럼 메시지를 강조해야 할 때 맨 위에 붙는 멘션 줄입니다.
-    ping: int | None = None
 
     def view(self) -> discord.ui.LayoutView:
         box: discord.ui.Container = discord.ui.Container(accent_colour=self.accent)
         heading = "##" if self.large else "###"
-        title = f"{heading} {self.title}"
-        if self.ping is not None:
-            title = f"<@{self.ping}>\n{title}"
-        top = [discord.ui.TextDisplay(title)]
+        top = [discord.ui.TextDisplay(f"{heading} {self.title}")]
         if self.body:
             top.append(discord.ui.TextDisplay(self.body))
         if self.thumbnail:
