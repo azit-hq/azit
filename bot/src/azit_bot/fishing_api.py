@@ -33,6 +33,8 @@ class Cast(BaseModel):
     rod_level: int
     rod_granted: bool
     wait_ms: int
+    # 옛 API 응답에는 없어서 기본값(운영 기본 판정 시간)을 둡니다.
+    window_ms: int = 5000
     bite_at: datetime
     duel_id: str | None
 
@@ -312,6 +314,7 @@ class Today(BaseModel):
 
     species: Species | None
     bonus: int
+    caught: bool = False
 
 
 class ThrownBottle(BaseModel):

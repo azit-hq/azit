@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT todays_fish_claimed FROM fishing_daily WHERE user_id = $1 AND day = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "todays_fish_claimed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "fishing_daily",
+            "name": "todays_fish_claimed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e2f06b9fb77a9ddffe6a9d2901d2fc357501fdfb6a74132283ef4b9d25bf65cf"
+}

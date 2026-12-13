@@ -136,7 +136,11 @@ async def fish_info(deps: Deps, user: User, species_id: int) -> discord.ui.Layou
     species = stats.species
     fields = [
         f"**길이** {format_length(species.min_length)} ~ {format_length(species.max_length)}",
-        f"**가치** {money(stats.min_value)} ~ {money(stats.max_value)}",
+        (
+            f"**뺏어 가는 쌀** -{money(stats.min_value)} ~ -{money(stats.max_value)}"
+            if species.steals
+            else f"**가치** {money(stats.min_value)} ~ {money(stats.max_value)}"
+        ),
         f"**서버 누적** {stats.server_count:,}마리",
         f"**내가 잡은 수** {stats.my_count:,}마리",
     ]
@@ -379,10 +383,11 @@ async def letters(deps: Deps, user: User) -> discord.ui.LayoutView:
             state = (
                 "🌊 떠다니는 중" if bottle.found_by is None else f"🎣 <@{bottle.found_by}>님이 건짐"
             )
-            lines.append(f"📤 **<t:{int(bottle.thrown_at.timestamp())}:d> 띄움**\n-# └ {state}")
+            stamp = int(bottle.thrown_at.timestamp())
+            lines.append(f"📤 **#{bottle.id} · <t:{stamp}:d> 띄움**\n-# └ {state}")
         elif bottle.found_at is not None:
             lines.append(
-                f"📥 **<t:{int(bottle.found_at.timestamp())}:d> 건짐**\n"
+                f"📥 **#{bottle.id} · <t:{int(bottle.found_at.timestamp())}:d> 건짐**\n"
                 f"-# └ <@{bottle.thrower_id}>님이 띄운 편지"
             )
     owner = user.id

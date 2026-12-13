@@ -115,8 +115,8 @@ def reel_card(
         )
     elif reel.outcome == "missed" or reel.fish is None:
         card = Card(
-            "💨 놓쳤다...",
-            "너무 늦게 들었어요. 다음엔 조금 더 빨리!",
+            "💨 물고기가 도망갔다...",
+            "너무 늦게 들었어요. 입질이 오면 바로 낚싯대를 드세요!",
             ACCENT_DANGER,
             header=header,
             thumbnail=thumbnail,
@@ -176,7 +176,7 @@ def is_notable(reel: Reel) -> bool:
 
 
 def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: bool = False) -> str:
-    """등급·길이·가치 한 줄, 기록·보너스 소식, 잔액 줄, 설명 순으로 적습니다."""
+    """등급·길이·가치 한 줄, 기록·보너스 소식, 잔액 줄 순입니다. 설명은 물고기 정보 카드에만."""
     stats = [grade_tag(fish.species), f"길이 {format_length(fish.length)}"]
     if not fish.species.steals:
         stats.append(f"가치 {money(fish.value)}")
@@ -206,11 +206,9 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: boo
     if not fish.species.steals and fish.value > 0 and is_discounted(fish.sale_parts):
         sale = reel.sale
         reason = discount_reason(fish.sale_parts, sale.sold_today, sale.tiers, money)
-        lines.append(f"-# 지금 팔면 {money(fish.sale_value)} · {reason} · {reset_text(sale)}")
+        lines.append(f"💰 지금 팔면 **{money(fish.sale_value)}** ({reason}, {reset_text(sale)})")
     if reel.balance is not None:
         lines.append(balance_line(money(reel.balance), catch_delta(reel), money))
-    if fish.species.description:
-        lines.append(f"-# {' '.join(fish.species.description.split())}")
     return "\n".join(lines)
 
 

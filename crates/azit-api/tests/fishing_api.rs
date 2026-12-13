@@ -349,6 +349,7 @@ async fn spots_today_and_aquarium(pool: PgPool) {
 
     let today = send(&app, "GET", "/v1/fishing/today", ALICE, None, Value::Null).await;
     assert_eq!(today.body["species"]["name"], "잉어");
+    assert_eq!(today.body["caught"], false);
 
     catch_one(&app, ALICE, 1).await;
     let species = send(&app, "GET", "/v1/fishing/dex", ALICE, None, Value::Null)

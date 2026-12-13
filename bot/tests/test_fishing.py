@@ -158,7 +158,7 @@ def test_reel_card_for_misses() -> None:
     missed_card = reel_card(missed, money, HEADER)
 
     assert "너무 일찍" in early_card.title
-    assert "놓쳤다" in missed_card.title
+    assert "도망갔다" in missed_card.title
     assert early_card.accent == ACCENT_DANGER == missed_card.accent
 
 
@@ -191,7 +191,8 @@ def test_reel_card_for_catch() -> None:
     assert card.accent == GRADE_ACCENTS["rare"]
     assert card.body is not None
     assert card.body.startswith("🔵 희귀 · 길이 12.34m · 가치 ")
-    assert "-# 강에 사는 물고기. 잉어 왕이라는 소문이 있다." in card.body
+    # 설명은 물고기 정보 카드에만 둡니다.
+    assert "잉어 왕" not in card.body
     assert "보너스 **+250톨**" in card.body
     assert "서버 최고 기록" in card.body
     assert "내 최고 기록" not in card.body
@@ -216,7 +217,7 @@ def test_reel_card_warns_when_sale_is_diminished() -> None:
 
     assert body is not None
     assert "가치 1,000톨" in body
-    assert "지금 팔면 500톨" in body
+    assert "💰 지금 팔면 **500톨**" in body
     assert "오늘 6,000톨 넘게 팔아서 50%만 받아요" in body
     assert "<t:" in body
 
@@ -418,7 +419,7 @@ def test_reel_card_appends_duel_line() -> None:
 
     card = reel_card(missed, money, HEADER, duel_line="⚔️ 점수")
 
-    assert card.body == "너무 늦게 들었어요. 다음엔 조금 더 빨리!\n\n⚔️ 점수"
+    assert card.body == "너무 늦게 들었어요. 입질이 오면 바로 낚싯대를 드세요!\n\n⚔️ 점수"
 
 
 def test_dex_card_hides_undiscovered_species() -> None:

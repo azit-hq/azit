@@ -110,6 +110,8 @@ pub struct CastStarted {
     pub bite_at: DateTime<Utc>,
     /// 던진 뒤 입질까지 걸리는 시간 (밀리초)
     pub wait_ms: i64,
+    /// 입질 화면이 뜬 뒤 챔질할 수 있는 시간 (밀리초)
+    pub window_ms: i64,
     /// 대결에 기록되는 낚시면 그 대결
     pub duel_id: Option<Uuid>,
 }
@@ -323,6 +325,7 @@ pub async fn start_cast(
         rod_granted,
         bite_at: timing.bite_at,
         wait_ms,
+        window_ms: timing.window_ms,
         duel_id,
     })
 }
@@ -678,6 +681,22 @@ pub async fn todays_fish(
 ) -> Result<Option<SpeciesInfo>, sqlx::Error> {
     let species = catalog(pool).await?;
     Ok(todays_fish_of(&species, day).cloned())
+}
+
+/// 그날 오늘의 물고기를 이미 잡아 보너스를 받았는지 봅니다.
+pub async fn todays_fish_claimed(
+    pool: &PgPool,
+    user: UserId,
+    day: NaiveDate,
+) -> Result<bool, sqlx::Error> {
+    let claimed = sqlx::query_scalar!(
+        "SELECT todays_fish_claimed FROM fishing_daily WHERE user_id = $1 AND day = $2",
+        user.0,
+        day
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(claimed.unwrap_or(false))
 }
 
 /// 오늘의 물고기를 카탈로그에서 고릅니다.

@@ -44,8 +44,8 @@ from azit_bot.ui import (
 
 APP = "fish"
 ROW_SIZE = 5
-# 입질 화면을 띄운 뒤 아무도 누르지 않으면 이만큼 기다렸다가 판을 닫습니다.
-REEL_TIMEOUT = 60.0
+# 챔질 시간이 끝난 뒤 네트워크 지연을 감안해 이만큼 더 기다렸다가 "도망갔다"로 닫습니다.
+ESCAPE_GRACE = 1.0
 SEP = "."
 FOLDED_TEXT = "🔚 이 낚시 자리는 아래로 옮겼어요."
 
@@ -165,9 +165,9 @@ async def home(
     if current is not None:
         fields.append(f"**낚시터** 🗺️ {current.name}")
     if today.species is not None:
+        state = "✅ 오늘 잡음" if today.caught else f"첫 1마리 보너스 {money(today.bonus)}"
         fields.append(
-            f"**오늘의 물고기** {stack_emoji(today.species)} {today.species.name} "
-            f"(첫 1마리 보너스 {money(today.bonus)})"
+            f"**오늘의 물고기** {stack_emoji(today.species)} {today.species.name} ({state})"
         )
     status = f"잔액 {money(wallet.balance)}"
     if last := LAST.get(user.id):
@@ -186,16 +186,22 @@ async def home(
         actions=(
             row(
                 button(Key(APP, "storage", owner), "보관함", emoji="🧺"),
+                button(Key(APP, "aquarium", owner), "수족관", emoji="🐠"),
                 button(Key(APP, "dex", owner), "도감", emoji="📖"),
                 button(Key(APP, "rank", owner), "순위", emoji="🏆"),
                 button(Key(APP, "letters", owner), "병 편지", emoji="🍾"),
-                button(Key(APP, "rod", owner), "낚싯대", emoji="🎣"),
             ),
             row(
                 button(
                     Key(APP, "spots", owner),
                     "낚시터",
                     emoji="🗺️",
+                    style=discord.ButtonStyle.primary,
+                ),
+                button(
+                    Key(APP, "rod", owner),
+                    "낚싯대",
+                    emoji="🎣",
                     style=discord.ButtonStyle.primary,
                 ),
                 button(
@@ -388,12 +394,12 @@ async def _bite_later(
         await deps.fishing.shown(interaction.user.id, cast.cast_id)
     except ApiError as err:
         log.warning("failed to mark bite as shown: %s", err.code)
-    await asyncio.sleep(REEL_TIMEOUT)
+    await asyncio.sleep(cast.window_ms / 1000 + ESCAPE_GRACE)
     async with live.lock:
         if live.reeled:
             return
         live.reeled = True
-    # 아무도 누르지 않은 판은 놓친 것으로 닫습니다.
+    # 챔질 시간 안에 안 누른 판은 물고기가 도망간 것으로 닫습니다.
     try:
         reel = await deps.fishing.reel(interaction.user.id, f"reel-{cast.cast_id}", cast.cast_id)
         view = result_view(deps, interaction.user, reel, spot, round_no, short_id(interaction.id))
