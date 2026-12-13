@@ -98,3 +98,44 @@ def test_screen_rejects_duplicate_custom_ids() -> None:
 
     with pytest.raises(ValueError, match="duplicate custom_id"):
         screen.view()
+
+
+def test_page_puts_ping_above_title_and_actions_last() -> None:
+    from fakes import buttons, texts
+
+    from azit_bot.ui import Page
+
+    view = Page(
+        title="❗ 입질!",
+        body="본문",
+        footer="작은 글",
+        ping=7,
+        actions=(row(button(Key("fish", "reel", 7), "낚싯대 들기")),),
+    ).view()
+
+    assert texts(view).startswith("<@7>\n### ❗ 입질!")
+    assert "-# 작은 글" in texts(view)
+    assert buttons(view) == [("낚싯대 들기", "az1:fish:reel:7:", False)]
+
+
+def test_line_helpers() -> None:
+    from azit_bot.ui import balance_line, gauge, item_line, object_particle
+
+    money = lambda amount: f"{amount:,}톨"  # noqa: E731
+    assert balance_line("1,000톨", -50, money) == "잔액 : **1,000톨** (-50톨)"
+    assert balance_line("1,000톨") == "잔액 : **1,000톨**"
+    assert item_line("붕어", "12.3cm") == "**붕어**\n-# └ 12.3cm"
+    assert gauge(3, 10) == "▰▰▰▱▱▱▱▱▱▱ `3 / 10`"
+    assert object_particle("붕어") == "붕어를"
+    assert object_particle("잉엉") == "잉엉을"
+
+
+def test_pager_disables_ends() -> None:
+    from fakes import buttons
+
+    from azit_bot.ui import pager
+
+    found = buttons(pager(lambda page, slot: Key("fish", "dex", 1, f"{page}.{slot}"), 0, 3))
+    assert found[0] == ("⏮", "az1:fish:dex:1:0.f", True)
+    assert found[2] == ("1/3", "az1:fish:dex:1:0.c", True)
+    assert found[3] == ("▶", "az1:fish:dex:1:1.n", False)

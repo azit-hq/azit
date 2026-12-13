@@ -1,4 +1,4 @@
-"""동전 앱: 금액을 고르고 앞면·뒷면을 누르는 게임판 한 장"""
+"""동전 앱: 결과 카드 한 장에서 같은 금액으로 다시 걸거나 금액을 바꿉니다."""
 
 from __future__ import annotations
 
@@ -9,13 +9,23 @@ import discord
 from azit_bot.api import ApiError, Bet, CoinflipResult, Side
 from azit_bot.router import Deps, Key, Press, Router, button
 from azit_bot.sale_text import Money, format_bps
-from azit_bot.ui import ACCENT_COIN, Card, Screen, avatar_url, info_button, name_tag, notice, row
+from azit_bot.ui import (
+    ACCENT_BAD,
+    ACCENT_COIN,
+    ACCENT_NEUTRAL,
+    ACCENT_OK,
+    Card,
+    Page,
+    balance_line,
+    info_button,
+    notice,
+    row,
+)
 
 APP = "coin"
 ALL_IN_WORDS = frozenset({"올인", "모두", "전부", "all", "ㅇㅇ", "ㅁㄷ"})
-INVALID_BET_MESSAGE = "금액은 `1000`, `30%`, `올인` 중 하나로 입력해 주세요."
-# 빠른 금액 버튼입니다. 화폐 단위가 운영 설정으로 바뀌어도 맞도록 잔액 비율로만 둡니다.
-QUICK_BETS = {"p10": "10%", "p30": "30%", "p50": "50%", "all": "올인"}
+HALF_WORDS = frozenset({"절반", "반", "half"})
+INVALID_BET_MESSAGE = "금액은 `1000`, `30%`, `절반`, `올인` 중 하나로 입력해 주세요."
 DEFAULT_BET = "p10"
 SIDES: dict[Side, tuple[str, str]] = {"heads": ("앞면", "🌕"), "tails": ("뒷면", "🌑")}
 
@@ -30,15 +40,22 @@ async def board(
     nonce: str,
     result: CoinflipResult | None = None,
 ) -> discord.ui.LayoutView:
-    """게임판입니다. 결과는 맨 위에 크게 띄우고 판은 그대로 남겨 바로 다음 판을 누릅니다."""
+    """동전 카드입니다. 던진 뒤에는 결과를 제목으로 쓰고 같은 카드에서 바로 다음 판을 겁니다."""
     balance = result.balance if result is not None else (await deps.api.wallet(user.id)).balance
     await deps.currency.refresh(user.id)
     money = deps.money
     amount = bet_amount(bet, balance)
     if result is None:
-        title, body = "🪙 동전 던지기", "금액을 고르고 앞면이나 뒷면을 누르면 바로 던집니다."
+        title, body, accent = (
+            "🪙 동전 던지기",
+            "앞면이나 뒷면을 누르면 바로 던져요.",
+            ACCENT_NEUTRAL,
+        )
+        balance_text = balance_line(money(balance))
     else:
         title, body = result_text(result, money)
+        accent = ACCENT_OK if result.won else ACCENT_BAD
+        balance_text = balance_line(money(balance), result.net, money)
     sides = [
         button(
             Key(APP, "flip", user.id, f"{side}.{bet}.{nonce}"),
@@ -49,51 +66,63 @@ async def board(
         )
         for side, (label, emoji) in SIDES.items()
     ]
-    return Screen(
-        tag=name_tag(user.id, "동전", balance=money(balance)),
-        accent=ACCENT_COIN,
-        avatar=avatar_url(user),
+    return Page(
         title=title,
-        body=body,
-        large=result is not None,
-        footer=f"걸 금액 {bet_label(bet, money)}",
+        accent=accent,
+        body=f"{body}\n{balance_text}",
+        footer=f"다음 판 걸 금액 {bet_label(bet, money)}",
         actions=(
-            bet_row(user.id, bet, money),
             row(*sides, info_button(APP, user.id, "odds", "배당")),
+            bet_row(user.id, bet),
         ),
     ).view()
 
 
-def bet_row(owner: int, bet: str, money: Money) -> discord.ui.ActionRow:
-    """금액 버튼은 고르기만 합니다. 고른 것은 파랗게 표시합니다."""
-    buttons = [
-        button(
-            Key(APP, "bet", owner, code),
-            label,
-            style=discord.ButtonStyle.primary if code == bet else discord.ButtonStyle.secondary,
-        )
-        for code, label in QUICK_BETS.items()
+def bet_row(owner: int, bet: str) -> discord.ui.ActionRow:
+    """금액 바꾸기 줄입니다. 고정 금액 대신 비율이라 돈이 불어나도 그대로 씁니다."""
+    choices = [
+        ("half", "½", half(bet), discord.ButtonStyle.secondary),
+        ("double", "2배", double(bet), discord.ButtonStyle.secondary),
+        ("tenth", "10%", "p10", discord.ButtonStyle.secondary),
+        ("all", "올인", "all", discord.ButtonStyle.danger),
     ]
-    custom = bet not in QUICK_BETS
-    buttons.append(
-        button(
-            Key(APP, "custom", owner),
-            bet_label(bet, money) if custom else "직접 입력",
-            emoji="✏️",
-            style=discord.ButtonStyle.primary if custom else discord.ButtonStyle.secondary,
-        )
-    )
+    buttons = [
+        button(Key(APP, "bet", owner, f"{code}.{slot}"), label, style=style, disabled=code == bet)
+        for slot, label, code, style in choices
+    ]
+    buttons.append(button(Key(APP, "custom", owner), "직접 입력", emoji="✏️"))
     return row(*buttons)
+
+
+def half(bet: str) -> str:
+    if bet == "all":
+        return "p50"
+    if bet.startswith("p"):
+        return f"p{max(1, int(bet[1:]) // 2)}"
+    return f"e{max(1, int(bet[1:]) // 2)}"
+
+
+def double(bet: str) -> str:
+    if bet == "all":
+        return "all"
+    if bet.startswith("p"):
+        percent = int(bet[1:]) * 2
+        return "all" if percent >= 100 else f"p{percent}"
+    return f"e{min(int(bet[1:]) * 2, 2**63 - 1)}"
 
 
 def result_text(result: CoinflipResult, money: Money) -> tuple[str, str]:
     face = SIDES[result.outcome][0]
+    stake = money(result.bet)
     if result.won:
-        return f"🟢 {face}! +{money(result.net)}", f"{SIDES[result.choice][0]}에 걸어 맞혔습니다."
+        return (
+            f"🪙 {face}! 성공 +{money(result.net)}",
+            f"{SIDES[result.choice][0]}에 {stake} 걸어 맞혔어요.",
+        )
     share = "전부" if result.net == -result.bet else f"1/{result.loss_divisor}"
     return (
-        f"🔴 {face}... -{money(-result.net)}",
-        f"{SIDES[result.choice][0]}에 걸어 배팅한 돈의 {share}를 잃었습니다.",
+        f"🪙 {face}... 실패 -{money(-result.net)}",
+        f"{SIDES[result.choice][0]}에 {stake} 걸어 그중 {share}를 잃었어요.",
     )
 
 
@@ -107,8 +136,8 @@ def bet_amount(bet: str, balance: int) -> int:
 
 
 def bet_label(bet: str, money: Money) -> str:
-    if bet in QUICK_BETS:
-        return QUICK_BETS[bet]
+    if bet == "all":
+        return "올인"
     if bet.startswith("p"):
         return f"{bet[1:]}%"
     return money(int(bet[1:]))
@@ -127,6 +156,8 @@ def parse_bet(text: str) -> str | None:
     text = text.strip().replace(",", "").lower()
     if text in ALL_IN_WORDS:
         return "all"
+    if text in HALF_WORDS:
+        return "p50"
     if match := re.fullmatch(r"(\d{1,3})\s*%", text):
         percent = int(match.group(1))
         return f"p{percent}" if 1 <= percent <= 100 else None
@@ -149,7 +180,7 @@ class BetModal(discord.ui.Modal, title="🪙 걸 금액"):
     def __init__(self, deps: Deps) -> None:
         super().__init__()
         self.deps = deps
-        self.amount = discord.ui.TextInput(placeholder="1000, 30%, 올인", max_length=25)
+        self.amount = discord.ui.TextInput(placeholder="1000, 30%, 절반, 올인", max_length=25)
         self.add_item(discord.ui.Label(text="금액", component=self.amount))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
@@ -167,7 +198,8 @@ class BetModal(discord.ui.Modal, title="🪙 걸 금액"):
 
 @Router.route(APP, "bet")
 async def on_bet(press: Press) -> None:
-    bet = press.arg if press.arg in QUICK_BETS else DEFAULT_BET
+    code = press.arg.partition(".")[0]
+    bet = code if re.fullmatch(r"all|p\d{1,3}|e\d{1,19}", code) else DEFAULT_BET
     await _show(press, bet, None)
 
 
