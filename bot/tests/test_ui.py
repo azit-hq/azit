@@ -9,12 +9,11 @@ from azit_bot.ui import (
     ACCENT_DANGER,
     EXPIRED_MESSAGE,
     Card,
-    Screen,
+    Page,
     answer_unhandled,
     card_view,
     container,
     row,
-    tab_bar,
 )
 
 
@@ -87,33 +86,31 @@ async def test_answered_click_is_left_alone() -> None:
     click.response.send_message.assert_not_called()
 
 
-def test_screen_rejects_duplicate_custom_ids() -> None:
-    screen = Screen(
-        tag="<@1>",
-        accent=ACCENT_DANGER,
+def test_page_rejects_duplicate_custom_ids() -> None:
+    page = Page(
         title="제목",
-        tabs=tab_bar("wal", 1, {"home": ("지갑", "💰")}, ""),
-        actions=(row(button(Key("wal", "home", 1), "취소")),),
+        accent=ACCENT_DANGER,
+        actions=(
+            row(button(Key("wal", "home", 1), "돌아가기")),
+            row(button(Key("wal", "home", 1), "취소")),
+        ),
     )
 
     with pytest.raises(ValueError, match="duplicate custom_id"):
-        screen.view()
+        page.view()
 
 
-def test_page_puts_ping_above_title_and_actions_last() -> None:
+def test_page_puts_title_first_and_actions_last() -> None:
     from fakes import buttons, texts
-
-    from azit_bot.ui import Page
 
     view = Page(
         title="❗ 입질!",
         body="본문",
         footer="작은 글",
-        ping=7,
         actions=(row(button(Key("fish", "reel", 7), "낚싯대 들기")),),
     ).view()
 
-    assert texts(view).startswith("<@7>\n### ❗ 입질!")
+    assert texts(view).startswith("### ❗ 입질!\n본문")
     assert "-# 작은 글" in texts(view)
     assert buttons(view) == [("낚싯대 들기", "az1:fish:reel:7:", False)]
 

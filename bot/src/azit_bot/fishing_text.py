@@ -71,8 +71,6 @@ DUEL_ACCENTS = {
 }
 RANK_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 DEX_PAGE_SIZE = 10
-# 이 등급부터는 결과 카드를 크게 보여 줍니다.
-LARGE_GRADES = frozenset({"epic", "legendary", "mythic"})
 MM_PER_M = 1_000
 MM_PER_KM = 1_000_000
 
