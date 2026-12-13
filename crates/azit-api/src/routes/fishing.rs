@@ -9,12 +9,13 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use azit_core::fishing::{GRADE_COUNT, Grade, ReelOutcome, SpeciesId, grade_odds_ppm};
+use azit_core::fishing::{GRADE_COUNT, Grade, ReelOutcome, SpeciesId, fish_value, grade_odds_ppm};
 use azit_core::fishing_economy::{
     current_tier, enhance_cost, enhance_success_bps, sale_parts, sale_preview,
 };
 use azit_core::fishing_sale::{self, SaleRule};
 use azit_core::fishing_settings::FishingSettings;
+use azit_core::user::UserId;
 use azit_db::fishing::{self, CaughtFish, FishError, FishStack, FoundBottle, SpeciesInfo};
 use azit_db::fishing_shop::{self, SellTarget, Upgrade};
 
@@ -380,6 +381,30 @@ pub struct RankingView {
 pub struct RankingResponse {
     pub species: SpeciesView,
     pub entries: Vec<RankingView>,
+}
+
+/// 사람과 값 한 쌍 (기록 보유자)
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct RecordHolder {
+    pub user_id: String,
+    /// 길이(0.1cm) 또는 마리 수
+    pub value: i64,
+}
+
+/// 어종 정보 응답
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SpeciesStatsResponse {
+    pub species: SpeciesView,
+    /// 가장 짧을 때 가치
+    pub min_value: i64,
+    /// 가장 길 때 가치
+    pub max_value: i64,
+    pub server_count: i64,
+    pub my_count: i64,
+    pub first_discoverer: Option<String>,
+    pub most_caught: Option<RecordHolder>,
+    pub longest: Option<RecordHolder>,
+    pub shortest: Option<RecordHolder>,
 }
 
 /// 확률 안내 조회 조건
@@ -1110,6 +1135,55 @@ pub async fn get_ranking(
                 caught_at: entry.caught_at,
             })
             .collect(),
+    }))
+}
+
+/// 어종 정보 카드에 쓰는 길이·가치 범위와 서버 기록을 조회합니다.
+#[utoipa::path(
+    get,
+    path = "/v1/fishing/species/{species_id}",
+    tag = "fishing",
+    params(ActAsHeader, ("species_id" = i64, Path, description = "어종 ID")),
+    responses(
+        (status = 200, description = "성공", body = SpeciesStatsResponse),
+        (status = "4XX", description = "요청 오류", body = ErrorBody),
+    ),
+    security(("service_key" = []))
+)]
+pub async fn get_species(
+    State(state): State<AppState>,
+    Actor(user): Actor,
+    species_id: Result<Path<i64>, PathRejection>,
+) -> Result<Json<SpeciesStatsResponse>, ApiError> {
+    let Path(species_id) = species_id.map_err(|_| ApiError::INVALID_REQUEST)?;
+    let species = fishing::catalog(&state.pool)
+        .await?
+        .into_iter()
+        .find(|info| info.species.id.0 == species_id)
+        .ok_or(FishError::FishNotFound)?;
+    let mut conn = state.pool.acquire().await?;
+    let scale = settings::fishing(&mut conn).await?.catch.price_scale_bps;
+    drop(conn);
+    let records = fishing::species_records(&state.pool, user, SpeciesId(species_id)).await?;
+    let value_at = |length| fish_value(&species.species, length, scale).unwrap_or(0);
+    let holder = |(user, value): (UserId, i64)| RecordHolder {
+        user_id: user.0.to_string(),
+        value,
+    };
+    Ok(Json(SpeciesStatsResponse {
+        min_value: value_at(species.species.min_length),
+        max_value: value_at(species.species.max_length),
+        server_count: records.server_count,
+        my_count: records.my_count,
+        first_discoverer: records.first_discoverer.map(|user| user.0.to_string()),
+        most_caught: records.most_caught.map(holder),
+        longest: records
+            .longest
+            .map(|(user, length)| holder((user, i64::from(length)))),
+        shortest: records
+            .shortest
+            .map(|(user, length)| holder((user, i64::from(length)))),
+        species: species_view(species),
     }))
 }
 

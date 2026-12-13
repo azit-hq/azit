@@ -213,6 +213,21 @@ pub struct RankingEntry {
     pub caught_at: DateTime<Utc>,
 }
 
+/// 어종 정보 카드에 쓰는 서버 기록
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SpeciesRecords {
+    /// 서버 전체에서 잡힌 수
+    pub server_count: i64,
+    pub my_count: i64,
+    pub first_discoverer: Option<UserId>,
+    /// 가장 많이 잡은 사람과 그 수
+    pub most_caught: Option<(UserId, i64)>,
+    /// 가장 긴 기록 (0.1cm)
+    pub longest: Option<(UserId, i32)>,
+    /// 가장 짧은 기록 (0.1cm)
+    pub shortest: Option<(UserId, i32)>,
+}
+
 /// 낚싯대를 던집니다. 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
 ///
 /// 결과(어종·길이)와 입질 시각을 지금 정해 저장합니다. 진행 중인 낚시가 있으면 포기한 것으로
@@ -603,6 +618,57 @@ pub async fn ranking(
             caught_at: row.max_length_at,
         })
         .collect())
+}
+
+/// 어종 한 종의 서버 기록을 조회합니다. 같은 기록이면 먼저 세운 사람이 앞입니다.
+pub async fn species_records(
+    pool: &PgPool,
+    user: UserId,
+    species: SpeciesId,
+) -> Result<SpeciesRecords, sqlx::Error> {
+    let dex = sqlx::query!(
+        r#"SELECT coalesce(sum(caught_count), 0)::BIGINT AS "server_count!",
+                  coalesce(sum(caught_count) FILTER (WHERE user_id = $2), 0)::BIGINT
+                      AS "my_count!",
+                  (SELECT d.user_id FROM fish_dex d WHERE d.species_id = $1
+                   ORDER BY d.first_caught_at, d.user_id LIMIT 1) AS first_discoverer,
+                  (SELECT d.user_id FROM fish_dex d WHERE d.species_id = $1
+                   ORDER BY d.caught_count DESC, d.first_caught_at, d.user_id LIMIT 1)
+                      AS most_caught_by,
+                  (SELECT max(d.caught_count)::BIGINT FROM fish_dex d WHERE d.species_id = $1)
+                      AS most_caught,
+                  (SELECT d.user_id FROM fish_dex d WHERE d.species_id = $1
+                   ORDER BY d.max_length DESC, d.max_length_at, d.user_id LIMIT 1) AS longest_by,
+                  (SELECT max(d.max_length) FROM fish_dex d WHERE d.species_id = $1) AS longest
+           FROM fish_dex WHERE species_id = $1"#,
+        species.0,
+        user.0
+    )
+    .fetch_one(pool)
+    .await?;
+    let shortest = sqlx::query!(
+        "SELECT user_id, length FROM fishing_casts
+         WHERE species_id = $1 AND status = 'caught'
+         ORDER BY length, resolved_at, user_id
+         LIMIT 1",
+        species.0
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(SpeciesRecords {
+        server_count: dex.server_count,
+        my_count: dex.my_count,
+        first_discoverer: dex.first_discoverer.map(UserId),
+        most_caught: dex
+            .most_caught_by
+            .zip(dex.most_caught)
+            .map(|(id, n)| (UserId(id), n)),
+        longest: dex
+            .longest_by
+            .zip(dex.longest)
+            .map(|(id, n)| (UserId(id), n)),
+        shortest: shortest.map(|row| (UserId(row.user_id), row.length)),
+    })
 }
 
 /// 그날의 오늘의 물고기를 구합니다.

@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(sum(caught_count), 0)::BIGINT AS \"server_count!\",\n                  coalesce(sum(caught_count) FILTER (WHERE user_id = $2), 0)::BIGINT\n                      AS \"my_count!\",\n                  (SELECT d.user_id FROM fish_dex d WHERE d.species_id = $1\n                   ORDER BY d.first_caught_at, d.user_id LIMIT 1) AS first_discoverer,\n                  (SELECT d.user_id FROM fish_dex d WHERE d.species_id = $1\n                   ORDER BY d.caught_count DESC, d.first_caught_at, d.user_id LIMIT 1)\n                      AS most_caught_by,\n                  (SELECT max(d.caught_count)::BIGINT FROM fish_dex d WHERE d.species_id = $1)\n                      AS most_caught,\n                  (SELECT d.user_id FROM fish_dex d WHERE d.species_id = $1\n                   ORDER BY d.max_length DESC, d.max_length_at, d.user_id LIMIT 1) AS longest_by,\n                  (SELECT max(d.max_length) FROM fish_dex d WHERE d.species_id = $1) AS longest\n           FROM fish_dex WHERE species_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "server_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "my_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "first_discoverer",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "most_caught_by",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "most_caught",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "longest_by",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "longest",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9cfb2bbafb53d6cbe8c4e686f320e8428e5e06b6b1331899107ed1a6e739077a"
+}

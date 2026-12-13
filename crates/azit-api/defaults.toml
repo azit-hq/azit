@@ -112,4 +112,4 @@ duel_accept_seconds = 300
 duel_duration_seconds = 1800
 
 # 채널에 알릴 최소 등급 (common, uncommon, rare, epic, legendary, mythic)
-announce_min_grade = "rare"
+announce_min_grade = "epic"
