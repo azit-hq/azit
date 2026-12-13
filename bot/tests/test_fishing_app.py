@@ -166,6 +166,7 @@ def clean_state():
     for task in list(fishing_app._tasks):
         task.cancel()
     fishing_app.LIVE.clear()
+    fishing_app.LAST.clear()
     fishing_duel.BOARDS.clear()
 
 
@@ -173,12 +174,14 @@ def ids(view) -> list[str]:
     return [custom_id for _, custom_id, _ in buttons(view)]
 
 
-async def test_home_has_tabs_and_cast_button() -> None:
+async def test_home_is_a_hub_with_nav_row_and_green_cast() -> None:
+    fishing_app.LAST[1] = "🔵 붕어 34.2cm"
     view = await fishing_app.home(fishing_deps(), interaction().user)
 
     labels = [label for label, _, _ in buttons(view)]
-    assert labels[:5] == ["낚시", "보관함", "도감", "수족관", "더보기"]
+    assert labels == ["보관함", "도감", "순위", "병 편지", "낚싯대", "낚시터", "낚시하기", "확률"]
     assert "az1:fish:cast:1:river.1" in ids(view) or "az1:fish:cast:1:.1" in ids(view)
+    assert "잔액 5,000톨 · 직전 🔵 붕어 34.2cm" in texts(view)
     assert all(len(i) <= 100 for i in ids(view))
 
 
@@ -243,8 +246,8 @@ async def test_other_fishing_tabs_render() -> None:
         await fishing_storage.storage(d, user),
         await fishing_more.dex(d, user),
         await fishing_more.aquarium(d, user),
-        await fishing_more.more(d, user),
         await fishing_more.spots(d, user),
+        await fishing_more.rod(d, user),
     ]:
         assert texts(view)
         assert all(len(i) <= 100 and Key.decode(i) for i in ids(view))
@@ -290,3 +293,100 @@ async def test_duel_cast_opens_a_new_fishing_card() -> None:
 
     p.interaction.response.send_message.assert_awaited_once()
     d.fishing.cast.assert_awaited_once()
+
+
+def test_bite_keeps_the_label_turns_green_and_pings_the_owner() -> None:
+    user = interaction().user
+    waiting = fishing_app.waiting_view(user, cast(), None, 1, bitten=False)
+    bitten = fishing_app.waiting_view(user, cast(), None, 1, bitten=True)
+
+    assert buttons(waiting) == buttons(bitten)
+    assert buttons(bitten)[0][0] == "낚싯대 들기"
+    assert "<@1> 입질!" in texts(bitten) and "<@1>" not in texts(waiting)
+    mentions = fishing_app.bite_mentions(1)
+    assert [u.id for u in mentions.users] == [1]  # type: ignore[union-attr]
+
+
+async def test_bite_edit_allows_only_the_owner_mention(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def no_wait(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(fishing_app.asyncio, "sleep", no_wait)
+    d = fishing_deps(f_shown=AsyncMock())
+    i = interaction(1)
+    fishing_app.LIVE["c1"] = fishing_app.Live()
+
+    await fishing_app._bite_later(d, i, cast(), None, 1)  # type: ignore[arg-type]
+
+    bite, closed = (c.kwargs for c in i.edit_original_response.await_args_list)
+    assert [u.id for u in bite["allowed_mentions"].users] == [1]
+    # 결과로 바뀌면 멘션을 다시 막습니다.
+    assert closed["allowed_mentions"].users is False
+
+
+async def test_reel_result_uses_grade_color_and_remembers_last_catch() -> None:
+    d = fishing_deps()
+    r = press(Key("fish", "reel", 1, "c1..1"), d)
+
+    await Router.handlers[("fish", "reel")](r)
+
+    view = shown(r.interaction)
+    assert "⚪ 붕어를 낚았다!" in texts(view)
+    labels = [label for label, _, _ in buttons(view)]
+    assert labels == ["다시 던지기", "팔기 150톨", "수족관에", "돌아가기"]
+    assert fishing_app.LAST[1] == "⚪ 붕어 25.0cm"
+
+
+async def test_fish_info_only_for_caught_fish() -> None:
+    from azit_bot.fishing_api import RecordHolder, SpeciesStats
+
+    stats = SpeciesStats(
+        species=CARP,
+        min_value=10,
+        max_value=80,
+        server_count=3,
+        my_count=2,
+        first_discoverer="1",
+        most_caught=RecordHolder(user_id="1", value=2),
+        longest=RecordHolder(user_id="1", value=250),
+        shortest=RecordHolder(user_id="2", value=120),
+    )
+    d = fishing_deps(f_species=AsyncMock(return_value=stats))
+    p = press(Key("fish", "fishinfo", 1), d, values=["2"])
+
+    await Router.handlers[("fish", "fishinfo")](p)
+
+    body = texts(shown(p.interaction))
+    assert "**가치** 10톨 ~ 80톨" in body
+    assert "**가장 작음** <@2> 12.0cm" in body
+
+    stranger = press(Key("fish", "fishinfo", 1), d, values=["99"])
+    await Router.handlers[("fish", "fishinfo")](stranger)
+    stranger.interaction.response.send_message.assert_awaited_once()
+    assert stranger.interaction.response.send_message.await_args.kwargs["ephemeral"]
+
+
+async def test_letters_list_and_private_read() -> None:
+    from azit_bot.fishing_api import BottleRecord, Bottles
+
+    data = Bottles(
+        bottles=[
+            BottleRecord(
+                id=5, thrower_id="1", message="비밀", thrown_at=NOW, found_by=None, found_at=None
+            ),
+            BottleRecord(
+                id=4, thrower_id="2", message="안녕", thrown_at=NOW, found_by="1", found_at=NOW
+            ),
+        ]
+    )
+    d = fishing_deps(f_bottles=AsyncMock(return_value=data))
+    view = await fishing_more.letters(d, interaction().user)  # type: ignore[arg-type]
+
+    assert "내가 띄운 편지 1통 · 건진 편지 1통" in texts(view)
+    assert "🌊 떠다니는 중" in texts(view) and "<@2>님이 띄운 편지" in texts(view)
+    assert "비밀" not in texts(view)
+
+    p = press(Key("fish", "readletter", 1), d, values=["4"])
+    await Router.handlers[("fish", "readletter")](p)
+    sent = p.interaction.response.send_message.await_args.kwargs
+    assert sent["ephemeral"] and "> 안녕" in texts(sent["view"])

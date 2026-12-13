@@ -1,9 +1,10 @@
-"""낚시 앱의 낚시 탭: 던지기 → 입질 → 결과를 카드 한 장에서 이어 씁니다."""
+"""낚시 앱의 허브와 낚시: 던지기 → 입질 → 결과를 카드 한 장에서 이어 씁니다."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import discord
@@ -12,8 +13,8 @@ from azit_bot.api import ApiError
 from azit_bot.fishing_api import Cast, Duel, Reel
 from azit_bot.fishing_duel import update_board
 from azit_bot.fishing_text import (
+    GRADE_ACCENTS,
     GRADE_LABELS,
-    LARGE_GRADES,
     bottle_text,
     duel_card,
     duel_progress,
@@ -22,31 +23,27 @@ from azit_bot.fishing_text import (
     format_length,
     is_notable,
     reel_card,
+    stack_emoji,
 )
 from azit_bot.odds_text import fishing_odds_body
-from azit_bot.router import NO_MENTIONS, Deps, Key, Press, Router, button, select
+from azit_bot.router import NO_MENTIONS, Deps, Key, Press, Router, button
 from azit_bot.ui import (
     ACCENT_FISHING,
     ACCENT_MUTED,
+    ACCENT_NEUTRAL,
+    ACCENT_OK,
     Card,
-    Screen,
-    Tabs,
+    Page,
     avatar_url,
+    back_button,
+    gauge,
     info_button,
-    name_tag,
     notice,
     row,
-    tab_bar,
 )
 
 APP = "fish"
-TABS: Tabs = {
-    "fish": ("낚시", "🎣"),
-    "storage": ("보관함", "🧺"),
-    "dex": ("도감", "📖"),
-    "aquarium": ("수족관", "🐠"),
-    "more": ("더보기", "📋"),
-}
+ROW_SIZE = 5
 # 입질 화면을 띄운 뒤 아무도 누르지 않으면 이만큼 기다렸다가 판을 닫습니다.
 REEL_TIMEOUT = 60.0
 SEP = "."
@@ -75,6 +72,8 @@ class Live:
 LIVE: dict[str, Live] = {}
 # 유저별로 살아 있는 낚시 카드 (채널 ID, 메시지 ID). /낚시를 다시 치면 옛 카드를 접습니다.
 CARDS: dict[int, tuple[int, int]] = {}
+# 유저별 직전에 잡은 물고기 한 줄입니다. 봇을 다시 켜면 비고, 그때는 안 보여 줍니다.
+LAST: dict[int, str] = {}
 _tasks: set[asyncio.Task[None]] = set()
 
 
@@ -89,20 +88,35 @@ def screen(
     actions: tuple[discord.ui.Item, ...] = (),
     balance: str | None = None,
     large: bool = False,
-) -> Screen:
-    """낚시 앱 화면 한 장입니다. `tab`이 None이면 탭 줄을 숨깁니다(대기·입질 중)."""
-    return Screen(
-        tag=name_tag(user.id, "낚시", *where, balance=balance),
-        accent=ACCENT_FISHING,
-        avatar=avatar_url(user),
-        tabs=None if tab is None else tab_bar(APP, user.id, TABS, tab),
+) -> Page:
+    """허브에서 들어간 화면 한 장입니다. `tab`이 있으면 맨 아래 줄 앞에 [돌아가기]를 붙입니다."""
+    if balance is not None:
+        footer = f"잔액 {balance}" if footer is None else f"{footer} · 잔액 {balance}"
+    if tab is not None:
+        actions = with_back(user.id, actions)
+    return Page(
         title=title,
+        accent=ACCENT_NEUTRAL,
         body=body,
         footer=footer,
         items=items,
         actions=actions,
         large=large,
     )
+
+
+def with_back(owner: int, actions: tuple[discord.ui.Item, ...]) -> tuple[discord.ui.Item, ...]:
+    """첫 버튼 줄 맨 앞에 [돌아가기]를 넣습니다. 자리가 없으면 줄을 하나 더 만듭니다."""
+    back = back_button(Key(APP, "home", owner))
+    for index, item in enumerate(actions):
+        children = list(getattr(item, "children", []))
+        if (
+            children
+            and len(children) < ROW_SIZE
+            and all(isinstance(c, discord.ui.Button) for c in children)
+        ):
+            return (*actions[:index], row(back, *children), *actions[index + 1 :])
+    return (*actions, row(back))
 
 
 def short_id(value: int) -> str:
@@ -132,61 +146,65 @@ def round_label(round_no: int) -> str:
 async def home(
     deps: Deps, user: User, spot: str | None = None, round_no: int = 1, note: str | None = None
 ) -> discord.ui.LayoutView:
-    """낚시 탭 첫 화면입니다. 낚싯대·보관함·도감 요약과 [던지기]."""
-    storage, dex, today, spots = await asyncio.gather(
+    """낚시 허브입니다. 위는 상태 칸, 아래는 이동 줄과 [낚시터] [낚시하기] 줄입니다."""
+    storage, today, spots, wallet = await asyncio.gather(
         deps.fishing.storage(user.id),
-        deps.fishing.dex(user.id),
         deps.fishing.today(user.id),
         deps.fishing.spots(user.id),
+        deps.api.wallet(user.id),
     )
+    money = deps.money
     unlocked = [s for s in spots.spots if s.unlocked]
     current = next((s for s in unlocked if s.key == spot), unlocked[0] if unlocked else None)
     spot_key = current.key if current is not None else spot
-    rod = "낚싯대 없음" if storage.rod_level is None else f"낚싯대 +{storage.rod_level}"
-    lines = [
-        f"{rod} · {storage.name} {storage.held:,}/{storage.capacity:,}마리 · "
-        f"도감 {dex.discovered}/{dex.total}"
+    rod = "없음 (처음 낚시할 때 받아요)" if storage.rod_level is None else f"+{storage.rod_level}"
+    fields = [
+        f"**낚싯대** {rod}",
+        f"**{storage.name}** {gauge(storage.held, storage.capacity)}",
     ]
+    if current is not None:
+        fields.append(f"**낚시터** 🗺️ {current.name}")
     if today.species is not None:
-        lines.append(
-            f"🌟 오늘의 물고기: **{today.species.name}** · 오늘 첫 마리 보너스 "
-            f"{deps.money(today.bonus)}"
+        fields.append(
+            f"**오늘의 물고기** {stack_emoji(today.species)} {today.species.name} "
+            f"(첫 1마리 보너스 {money(today.bonus)})"
         )
+    status = f"잔액 {money(wallet.balance)}"
+    if last := LAST.get(user.id):
+        status += f" · 직전 {last}"
+    body = "찌를 던지고 입질이 오면 낚싯대를 드세요."
     if note:
-        lines.insert(0, note)
-    items: list[discord.ui.Item] = []
-    if len(unlocked) > 1:
-        items.append(
-            row(
-                select(
-                    Key(APP, "spot", user.id),
-                    [
-                        discord.SelectOption(
-                            label=s.name, value=s.key, default=s.key == spot_key, emoji="🗺️"
-                        )
-                        for s in unlocked[:25]
-                    ],
-                    placeholder="낚시터 고르기",
-                )
-            )
-        )
-    title = f"🎣 {current.name}" if current is not None else "🎣 낚시"
-    return screen(
-        user,
-        tab="fish",
-        title=title,
-        body="\n".join(lines),
-        footer="너무 일찍 들면 물고기가 달아나요",
-        items=tuple(items),
+        body = f"{note}\n{body}"
+    owner = user.id
+    return Page(
+        title="🎣 낚시",
+        accent=ACCENT_FISHING,
+        body=body,
+        thumbnail=avatar_url(user),
+        items=(discord.ui.TextDisplay("\n".join(fields)),),
+        footer=status,
         actions=(
             row(
+                button(Key(APP, "storage", owner), "보관함", emoji="🧺"),
+                button(Key(APP, "dex", owner), "도감", emoji="📖"),
+                button(Key(APP, "rank", owner), "순위", emoji="🏆"),
+                button(Key(APP, "letters", owner), "병 편지", emoji="🍾"),
+                button(Key(APP, "rod", owner), "낚싯대", emoji="🎣"),
+            ),
+            row(
                 button(
-                    cast_key(user.id, spot_key, round_no),
-                    "던지기",
-                    emoji="🎣",
+                    Key(APP, "spots", owner),
+                    "낚시터",
+                    emoji="🗺️",
                     style=discord.ButtonStyle.primary,
                 ),
-                info_button(APP, user.id, f"odds{SEP}{spot_key or ''}", "확률·판매가"),
+                button(
+                    cast_key(owner, spot_key, round_no),
+                    "낚시하기",
+                    emoji="🎣",
+                    style=discord.ButtonStyle.success,
+                ),
+                info_button(APP, owner, f"odds{SEP}{spot_key or ''}", "확률"),
             ),
         ),
     ).view()
@@ -195,31 +213,31 @@ async def home(
 def waiting_view(
     user: User, cast: Cast, spot: str | None, round_no: int, *, bitten: bool
 ) -> discord.ui.LayoutView:
-    """찌 화면입니다. 입질 전후로 같은 버튼 ID를 써서 바뀌는 순간 누른 옛 버튼도 챔질로 받습니다."""
+    """찌 화면입니다. 입질 전후로 같은 버튼 ID를 써서 바뀌는 순간 누른 옛 버튼도 챔질로 받습니다.
+
+    입질이 오면 제목에 주인 멘션을 넣어 메시지를 강조하고 버튼만 초록으로 바꿉니다.
+    """
     reel = reel_key(user.id, cast.cast_id, spot, round_no)
-    where = (round_label(round_no), cast.spot_name)
-    if bitten:
-        return screen(
-            user,
-            *where,
-            tab=None,
-            title="❗ 입질!",
-            body="찌가 쑥 들어갔습니다. 지금 챔질하세요!",
-            actions=(row(button(reel, "챔질!", emoji="🎣", style=discord.ButtonStyle.success)),),
-            large=True,
-        ).view()
-    body = "🎐 찌가 물 위에 떠 있습니다. 입질이 오면 버튼이 초록색으로 바뀌어요."
-    if cast.rod_granted:
-        body += "\n처음 낚시라 +0 낚싯대를 받았습니다."
-    return screen(
-        user,
-        *where,
-        tab=None,
-        title="🎐 기다리는 중...",
+    where = cast.spot_name
+    if last := LAST.get(user.id):
+        where += f" · 직전 {last}"
+    body = where
+    if cast.rod_granted and not bitten:
+        body += "\n처음 낚시라 +0 낚싯대를 받았어요."
+    style = discord.ButtonStyle.success if bitten else discord.ButtonStyle.secondary
+    return Page(
+        title=f"❗ <@{user.id}> 입질!" if bitten else "🎐 찌를 지켜보는 중...",
+        accent=ACCENT_OK if bitten else ACCENT_NEUTRAL,
         body=body,
-        footer="너무 일찍 들면 물고기가 달아나요",
-        actions=(row(button(reel, "낚싯대 들기", emoji="🎣")),),
+        footer=None if bitten else "너무 일찍 들면 물고기가 달아나요",
+        actions=(row(button(reel, "낚싯대 들기", emoji="🎣", style=style)),),
+        large=bitten,
     ).view()
+
+
+def bite_mentions(user_id: int) -> discord.AllowedMentions:
+    """입질 수정에만 주인 멘션을 허용합니다. 수정이라 알림 없이 강조만 됩니다."""
+    return discord.AllowedMentions(users=[discord.Object(user_id)])
 
 
 def reel_key(owner: int, cast_id: str, spot: str | None, round_no: int) -> Key:
@@ -241,7 +259,7 @@ def result_view(
     nonce: str,
     duel: Duel | None = None,
 ) -> discord.ui.LayoutView:
-    """챔질 결과입니다. [다시 던지기]가 같은 자리에 있어 바로 다음 판을 던집니다."""
+    """챔질 결과입니다. 띠 색이 등급 색이고 [다시 던지기]가 같은 자리에 있습니다."""
     duel_line = None if duel is None else duel_progress(duel, user.id, deps.money)
     card = reel_card(reel, deps.money, "", duel_line=duel_line, bottle_secret=True)
     buttons: list[discord.ui.Item] = [
@@ -249,7 +267,7 @@ def result_view(
             cast_key(user.id, spot, round_no + 1),
             "다시 던지기",
             emoji="🎣",
-            style=discord.ButtonStyle.primary,
+            style=discord.ButtonStyle.success,
         )
     ]
     fish = reel.fish
@@ -261,27 +279,26 @@ def result_view(
         keep = Key(APP, "keep", user.id, target)
         if _fits(sell):
             if fish.value > 0:
-                buttons.append(
-                    button(
-                        sell,
-                        f"팔기 {deps.money(fish.sale_value)}",
-                        emoji="💰",
-                        style=discord.ButtonStyle.success,
-                    )
-                )
+                buttons.append(button(sell, f"팔기 {deps.money(fish.sale_value)}", emoji="💰"))
             if not fish.species.is_junk:
                 buttons.append(button(keep, "수족관에", emoji="🐠"))
-    buttons.append(info_button(APP, user.id, f"odds{SEP}{spot or ''}", "확률"))
-    return screen(
-        user,
-        round_label(round_no),
-        tab="fish",
+    buttons.append(back_button(Key(APP, "home", user.id, spot or "")))
+    return Page(
         title=card.title,
+        accent=card.accent,
         body=card.body,
-        footer=card.footer,
+        footer=round_label(round_no),
         actions=(row(*buttons),),
         large=card.large,
     ).view()
+
+
+def last_line(reel: Reel, money: Callable[[int], str]) -> str | None:
+    """다음 판 카드에 적을 직전 물고기 한 줄입니다. (예: 🔵 붕어 34.2cm)"""
+    fish = reel.fish
+    if reel.outcome != "caught" or fish is None:
+        return None
+    return f"{fish_emoji(fish)} {fish_name(fish)} {format_length(fish.length)}"
 
 
 def announce_text(reel: Reel, user_id: int) -> str | None:
@@ -290,14 +307,10 @@ def announce_text(reel: Reel, user_id: int) -> str | None:
     if not is_notable(reel) or fish is None:
         return None
     news: list[str] = []
-    if not fish.species.is_junk and fish.species.grade in LARGE_GRADES:
+    if fish.announce and not fish.species.is_junk:
         news.append(f"{GRADE_LABELS[fish.species.grade]} 등급")
     if fish.server_record:
         news.append("서버 신기록!")
-    if fish.first_catch:
-        news.append("도감 첫 발견")
-    if fish.todays_fish_bonus > 0:
-        news.append("오늘의 물고기")
     if reel.bottle is not None:
         news.append("병 편지를 건짐")
     if fish.stolen > 0:
@@ -366,7 +379,7 @@ async def _bite_later(
         try:
             await interaction.edit_original_response(
                 view=waiting_view(interaction.user, cast, spot, round_no, bitten=True),
-                allowed_mentions=NO_MENTIONS,
+                allowed_mentions=bite_mentions(interaction.user.id),
             )
         except discord.HTTPException as err:
             log.warning("failed to show bite: %s", err.status)
@@ -404,15 +417,15 @@ async def _duel_after(deps: Deps, user_id: int, reel: Reel) -> Duel | None:
     return latest.duel
 
 
+@Router.route(APP, "home")
+async def on_home(press: Press) -> None:
+    await press.show_from(lambda: home(press.deps, press.user, press.arg or None))
+
+
 @Router.route(APP, "fish")
 async def on_fish(press: Press) -> None:
+    """옛 카드의 [낚시] 탭입니다."""
     await press.show_from(lambda: home(press.deps, press.user))
-
-
-@Router.route(APP, "spot")
-async def on_spot(press: Press) -> None:
-    spot = press.values[0] if press.values else None
-    await press.show_from(lambda: home(press.deps, press.user, spot))
 
 
 @Router.route(APP, "cast")
@@ -441,6 +454,8 @@ async def on_reel(press: Press) -> None:
             await press.error(err.message)
             return
         duel = await _duel_after(deps, user.id, reel)
+        if line := last_line(reel, deps.money):
+            LAST[user.id] = line
         nonce = short_id(press.interaction.id)
         await press.show(result_view(deps, user, reel, spot, round_no, nonce, duel))
     LIVE.pop(cast_id, None)
@@ -454,9 +469,14 @@ async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
     try:
         text = announce_text(reel, press.user.id)
         if text is not None:
+            fish = reel.fish
+            accent = (
+                GRADE_ACCENTS[fish.species.grade]
+                if fish is not None and not fish.species.is_junk
+                else ACCENT_FISHING
+            )
             await followup.send(
-                view=notice(Card("🎉 낚시 소식", text, ACCENT_FISHING)),
-                allowed_mentions=NO_MENTIONS,
+                view=notice(Card("🎉 낚시 소식", text, accent)), allowed_mentions=NO_MENTIONS
             )
         if reel.bottle is not None:
             bottle = reel.bottle
@@ -490,10 +510,7 @@ async def on_sell_one(press: Press) -> None:
     try:
         sale = await deps.fishing.sell(user.id, f"sell1-{nonce}", target)
         await deps.currency.refresh(user.id)
-        note = (
-            f"💰 방금 잡은 물고기를 **{deps.money(sale.payout)}**에 팔았어요. "
-            f"(잔액 {deps.money(sale.balance)})"
-        )
+        note = f"💰 방금 잡은 물고기를 **{deps.money(sale.payout)}**에 팔았어요."
         view = await home(deps, user, spot, round_no + 1, note)
     except ApiError as err:
         await press.error(err.message)

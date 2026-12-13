@@ -4,7 +4,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from azit_bot import fishing_duel, fishing_more, fishing_storage
+from azit_bot import fishing_app, fishing_duel, fishing_more, fishing_storage
 from azit_bot.api import ApiError
 from azit_bot.fishing_app import remember_card, start_cast
 from azit_bot.router import Deps, open_card
@@ -30,6 +30,10 @@ class Fishing(commands.GroupCog, group_name=_("fishing"), group_description=_("G
     async def start(self, interaction: discord.Interaction, spot: str | None = None) -> None:
         if await start_cast(self.deps, interaction, spot, 1, new_card=True):
             await remember_card(interaction)
+
+    @app_commands.command(name=_("home"), description=_("Open the fishing hub"))
+    async def home(self, interaction: discord.Interaction) -> None:
+        await self.open(interaction, lambda: fishing_app.home(self.deps, interaction.user))
 
     @app_commands.command(name=_("storage"), description=_("Show your storage box and sell fish"))
     async def storage(self, interaction: discord.Interaction) -> None:
