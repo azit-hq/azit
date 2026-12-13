@@ -463,11 +463,14 @@ async def on_reel(press: Press) -> None:
 
 
 async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
-    """채널 알림, 병 편지 내용, 대결 결과를 따로 보냅니다."""
+    """채널 알림(건진 병 편지 내용 포함)과 대결 결과를 따로 보냅니다."""
     followup = press.interaction.followup
     deps = press.deps
     try:
         text = announce_text(reel, press.user.id)
+        bottle = reel.bottle
+        if text is not None and bottle is not None:
+            text += f"\n\n🍾 <@{bottle.thrower_id}>님의 병 편지\n{bottle_text(bottle.message)}"
         if text is not None:
             fish = reel.fish
             accent = (
@@ -477,15 +480,6 @@ async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
             )
             await followup.send(
                 view=notice(Card("🎉 낚시 소식", text, accent)), allowed_mentions=NO_MENTIONS
-            )
-        if reel.bottle is not None:
-            bottle = reel.bottle
-            body = bottle_text(bottle.message)
-            if bottle.gift > 0:
-                body += f"\n\n🎁 병 안에 **{deps.money(bottle.gift)}**이 들어 있었습니다."
-            await followup.send(
-                view=notice(Card(f"🍾 <@{bottle.thrower_id}>님의 병 편지", body, ACCENT_FISHING)),
-                ephemeral=True,
             )
         if duel is not None:
             await update_board(press.interaction.client, deps, duel)
