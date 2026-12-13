@@ -2162,7 +2162,7 @@
           "bottles": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/BottleView"
+              "$ref": "#/components/schemas/LetterView"
             }
           }
         }
@@ -2204,26 +2204,19 @@
       },
       "BottleView": {
         "type": "object",
-        "description": "내가 띄웠거나 건진 병 편지",
+        "description": "함께 건진 병 편지",
         "required": [
           "id",
           "thrower_id",
           "message",
+          "gift",
           "thrown_at"
         ],
         "properties": {
-          "found_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "found_by": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "gift": {
+            "type": "integer",
+            "format": "int64",
+            "description": "병에 들어 있던 보상"
           },
           "id": {
             "type": "integer",
@@ -2233,7 +2226,8 @@
             "type": "string"
           },
           "thrower_id": {
-            "type": "string"
+            "type": "string",
+            "description": "던진 사람 Discord ID (문자열)"
           },
           "thrown_at": {
             "type": "string",
@@ -3089,6 +3083,45 @@
             ],
             "format": "int64",
             "description": "다음 페이지를 조회할 때 `before`에 넣을 값 (없으면 마지막 페이지)"
+          }
+        }
+      },
+      "LetterView": {
+        "type": "object",
+        "description": "내가 띄웠거나 건진 병 편지",
+        "required": [
+          "id",
+          "thrower_id",
+          "message",
+          "thrown_at"
+        ],
+        "properties": {
+          "found_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "found_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "message": {
+            "type": "string"
+          },
+          "thrower_id": {
+            "type": "string"
+          },
+          "thrown_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

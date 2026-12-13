@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE bottles SET found_by = $2, found_at = $3\n         WHERE id = $1 AND found_by IS NULL AND NOT is_deleted\n         RETURNING thrower_id, message",
+  "query": "UPDATE bottles SET found_by = $2, found_at = $3\n         WHERE id = $1 AND found_by IS NULL AND NOT is_deleted\n         RETURNING thrower_id, message, thrown_at",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "message"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "thrown_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bottles",
+            "name": "thrown_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -35,8 +46,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "d0e62e150a1967ca3d168658137ba6e5b51c2cd3838a0ca374dea2c47f9638c2"
+  "hash": "9feb16cfe5c4e638ad41100cedbbaf1428b4ad452d6bb82ca80b50e6b6c1d9df"
 }

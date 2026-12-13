@@ -141,6 +141,7 @@ pub struct FoundBottle {
     pub thrower_id: UserId,
     pub message: String,
     pub gift: i64,
+    pub thrown_at: DateTime<Utc>,
 }
 
 /// 챔질 결과
@@ -1153,7 +1154,7 @@ async fn open_bottle(
     let row = sqlx::query!(
         "UPDATE bottles SET found_by = $2, found_at = $3
          WHERE id = $1 AND found_by IS NULL AND NOT is_deleted
-         RETURNING thrower_id, message",
+         RETURNING thrower_id, message, thrown_at",
         id,
         user.0,
         now
@@ -1165,6 +1166,7 @@ async fn open_bottle(
         thrower_id: UserId(row.thrower_id),
         message: row.message,
         gift,
+        thrown_at: row.thrown_at,
     }))
 }
 

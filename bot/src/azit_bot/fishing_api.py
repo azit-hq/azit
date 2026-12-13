@@ -92,6 +92,7 @@ class Bottle(BaseModel):
     thrower_id: str
     message: str
     gift: int
+    thrown_at: datetime | None = None
 
 
 class Reel(BaseModel):

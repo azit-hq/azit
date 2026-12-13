@@ -1,8 +1,10 @@
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import discord
 
 from azit_bot.fishing_api import (
+    Bottle,
     CaughtFish,
     Dex,
     DexEntry,
@@ -71,6 +73,8 @@ DUEL_ACCENTS = {
 }
 RANK_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 DEX_PAGE_SIZE = 10
+# 이 시각부터 띄운 병 편지는 건지면 채널에 공개합니다(입력창 안내가 바뀐 배포 뒤로 넉넉히 잡음).
+PUBLIC_BOTTLES_SINCE = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
 MM_PER_M = 1_000
 MM_PER_KM = 1_000_000
 
@@ -197,8 +201,10 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: boo
     if reel.bottle is not None:
         bottle = reel.bottle
         lines.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌어요.")
-        if bottle_secret:
+        if bottle_secret and is_public_bottle(bottle):
             lines.append("-# 편지 내용은 아래 낚시 소식에 공개돼요.")
+        elif bottle_secret:
+            lines.append("-# 비공개로 띄운 편지라 내용은 건진 사람에게만 보여요.")
         else:
             lines.append(bottle_text(bottle.message))
         if bottle.gift > 0:
@@ -212,6 +218,11 @@ def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: boo
     if fish.species.description:
         lines.append(f"-# {' '.join(fish.species.description.split())}")
     return "\n".join(lines)
+
+
+def is_public_bottle(bottle: Bottle) -> bool:
+    """공개 안내를 보고 띄운 편지인지 봅니다. 그 전에 띄운 편지는 약속대로 건진 사람만 봅니다."""
+    return bottle.thrown_at is not None and bottle.thrown_at >= PUBLIC_BOTTLES_SINCE
 
 
 def bottle_text(message: str) -> str:

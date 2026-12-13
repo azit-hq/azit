@@ -89,7 +89,7 @@ pub struct BottleListQuery {
 
 /// 내가 띄웠거나 건진 병 편지
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct BottleView {
+pub struct LetterView {
     pub id: i64,
     pub thrower_id: String,
     pub message: String,
@@ -101,7 +101,7 @@ pub struct BottleView {
 /// 병 편지 목록 응답
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct BottleListResponse {
-    pub bottles: Vec<BottleView>,
+    pub bottles: Vec<LetterView>,
 }
 
 /// 내가 띄운 편지와 건진 편지를 최근 순으로 조회합니다. 내용은 봇이 본인에게만 보여 줍니다.
@@ -131,7 +131,7 @@ pub async fn list_bottles(
     Ok(Json(BottleListResponse {
         bottles: bottles
             .into_iter()
-            .map(|bottle| BottleView {
+            .map(|bottle| LetterView {
                 id: bottle.id,
                 thrower_id: bottle.thrower_id.0.to_string(),
                 message: bottle.message,

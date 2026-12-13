@@ -396,7 +396,15 @@ async def test_found_bottle_is_announced_publicly() -> None:
     from azit_bot.fishing_api import Bottle
 
     found = reel().model_copy(
-        update={"bottle": Bottle(id=3, thrower_id="2", message="안녕하세요", gift=0)}
+        update={
+            "bottle": Bottle(
+                id=3,
+                thrower_id="2",
+                message="안녕하세요",
+                gift=0,
+                thrown_at=datetime(2026, 12, 14, tzinfo=UTC),
+            )
+        }
     )
     d = fishing_deps(f_reel=AsyncMock(return_value=found))
     r = press(Key("fish", "reel", 1, "c1..1"), d)
@@ -407,3 +415,19 @@ async def test_found_bottle_is_announced_publicly() -> None:
     [call] = r.interaction.followup.send.await_args_list
     assert "ephemeral" not in call.kwargs
     assert "<@2>님의 병 편지\n> 안녕하세요" in texts(call.kwargs["view"])
+
+
+async def test_bottle_thrown_before_the_change_stays_private() -> None:
+    from azit_bot.fishing_api import Bottle
+
+    old = Bottle(id=3, thrower_id="2", message="비밀", gift=0, thrown_at=NOW)
+    d = fishing_deps(f_reel=AsyncMock(return_value=reel().model_copy(update={"bottle": old})))
+    r = press(Key("fish", "reel", 1, "c1..1"), d)
+
+    await Router.handlers[("fish", "reel")](r)
+
+    assert "건진 사람에게만" in texts(shown(r.interaction))
+    calls = r.interaction.followup.send.await_args_list
+    public = [c for c in calls if not c.kwargs.get("ephemeral")]
+    assert all("비밀" not in texts(c.kwargs["view"]) for c in public)
+    assert any(c.kwargs.get("ephemeral") and "> 비밀" in texts(c.kwargs["view"]) for c in calls)

@@ -22,6 +22,7 @@ from azit_bot.fishing_text import (
     fish_name,
     format_length,
     is_notable,
+    is_public_bottle,
     reel_card,
     stack_emoji,
 )
@@ -469,7 +470,8 @@ async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
     try:
         text = announce_text(reel, press.user.id)
         bottle = reel.bottle
-        if text is not None and bottle is not None:
+        public = bottle is not None and is_public_bottle(bottle)
+        if text is not None and bottle is not None and public:
             text += f"\n\n🍾 <@{bottle.thrower_id}>님의 병 편지\n{bottle_text(bottle.message)}"
         if text is not None:
             fish = reel.fish
@@ -480,6 +482,17 @@ async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
             )
             await followup.send(
                 view=notice(Card("🎉 낚시 소식", text, accent)), allowed_mentions=NO_MENTIONS
+            )
+        if bottle is not None and not public:
+            await followup.send(
+                view=notice(
+                    Card(
+                        f"🍾 <@{bottle.thrower_id}>님의 병 편지",
+                        bottle_text(bottle.message),
+                        ACCENT_FISHING,
+                    )
+                ),
+                ephemeral=True,
             )
         if duel is not None:
             await update_board(press.interaction.client, deps, duel)

@@ -116,6 +116,7 @@ pub struct BottleView {
     pub message: String,
     /// 병에 들어 있던 보상
     pub gift: i64,
+    pub thrown_at: DateTime<Utc>,
 }
 
 /// 챔질 응답
@@ -1390,6 +1391,7 @@ fn bottle_view(bottle: FoundBottle) -> BottleView {
         thrower_id: bottle.thrower_id.0.to_string(),
         message: bottle.message,
         gift: bottle.gift,
+        thrown_at: bottle.thrown_at,
     }
 }
 
