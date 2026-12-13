@@ -191,7 +191,8 @@ def test_reel_card_for_catch() -> None:
     assert card.accent == GRADE_ACCENTS["rare"]
     assert card.body is not None
     assert card.body.startswith("🔵 희귀 · 길이 12.34m · 가치 ")
-    assert "-# 강에 사는 물고기. 잉어 왕이라는 소문이 있다." in card.body
+    # 설명은 물고기 정보 카드에만 둡니다.
+    assert "잉어 왕" not in card.body
     assert "보너스 **+250톨**" in card.body
     assert "서버 최고 기록" in card.body
     assert "내 최고 기록" not in card.body
@@ -216,7 +217,7 @@ def test_reel_card_warns_when_sale_is_diminished() -> None:
 
     assert body is not None
     assert "가치 1,000톨" in body
-    assert "지금 팔면 500톨" in body
+    assert "💰 지금 팔면 **500톨**" in body
     assert "오늘 6,000톨 넘게 팔아서 50%만 받아요" in body
     assert "<t:" in body
 

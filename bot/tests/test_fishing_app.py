@@ -179,7 +179,17 @@ async def test_home_is_a_hub_with_nav_row_and_green_cast() -> None:
     view = await fishing_app.home(fishing_deps(), interaction().user)
 
     labels = [label for label, _, _ in buttons(view)]
-    assert labels == ["보관함", "도감", "순위", "병 편지", "낚싯대", "낚시터", "낚시하기", "확률"]
+    assert labels == [
+        "보관함",
+        "수족관",
+        "도감",
+        "순위",
+        "병 편지",
+        "낚시터",
+        "낚싯대",
+        "낚시하기",
+        "확률",
+    ]
     assert "az1:fish:cast:1:river.1" in ids(view) or "az1:fish:cast:1:.1" in ids(view)
     assert "잔액 5,000톨 · 직전 🔵 붕어 34.2cm" in texts(view)
     assert all(len(i) <= 100 for i in ids(view))
@@ -383,6 +393,7 @@ async def test_letters_list_and_private_read() -> None:
     view = await fishing_more.letters(d, interaction().user)  # type: ignore[arg-type]
 
     assert "내가 띄운 편지 1통 · 건진 편지 1통" in texts(view)
+    assert "📤 **#5 ·" in texts(view) and "📥 **#4 ·" in texts(view)
     assert "🌊 떠다니는 중" in texts(view) and "<@2>님이 띄운 편지" in texts(view)
     assert "비밀" not in texts(view)
 
@@ -407,3 +418,31 @@ async def test_found_bottle_is_announced_publicly() -> None:
     [call] = r.interaction.followup.send.await_args_list
     assert "ephemeral" not in call.kwargs
     assert "<@2>님의 병 편지\n> 안녕하세요" in texts(call.kwargs["view"])
+
+
+async def test_hub_marks_todays_fish_as_caught() -> None:
+    d = fishing_deps(f_today=AsyncMock(return_value=Today(species=CARP, bonus=500, caught=True)))
+    view = await fishing_app.home(d, interaction().user)  # type: ignore[arg-type]
+
+    assert "**오늘의 물고기** ⚪ 붕어 (✅ 오늘 잡음)" in texts(view)
+
+
+async def test_thief_info_shows_stolen_rice_as_negative() -> None:
+    from azit_bot.fishing_api import SpeciesStats
+
+    thief = CARP.model_copy(update={"steals": True})
+    stats = SpeciesStats(
+        species=thief,
+        min_value=10,
+        max_value=80,
+        server_count=1,
+        my_count=1,
+        first_discoverer="1",
+        most_caught=None,
+        longest=None,
+        shortest=None,
+    )
+    d = fishing_deps(f_species=AsyncMock(return_value=stats))
+    view = await fishing_more.fish_info(d, interaction().user, 2)  # type: ignore[arg-type]
+
+    assert "**뺏어 가는 쌀** -10톨 ~ -80톨" in texts(view)

@@ -680,6 +680,22 @@ pub async fn todays_fish(
     Ok(todays_fish_of(&species, day).cloned())
 }
 
+/// 그날 오늘의 물고기를 이미 잡아 보너스를 받았는지 봅니다.
+pub async fn todays_fish_claimed(
+    pool: &PgPool,
+    user: UserId,
+    day: NaiveDate,
+) -> Result<bool, sqlx::Error> {
+    let claimed = sqlx::query_scalar!(
+        "SELECT todays_fish_claimed FROM fishing_daily WHERE user_id = $1 AND day = $2",
+        user.0,
+        day
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(claimed.unwrap_or(false))
+}
+
 /// 오늘의 물고기를 카탈로그에서 고릅니다.
 pub fn todays_fish_of(species: &[SpeciesInfo], day: NaiveDate) -> Option<&SpeciesInfo> {
     let pool: Vec<Species> = species.iter().map(|info| info.species).collect();

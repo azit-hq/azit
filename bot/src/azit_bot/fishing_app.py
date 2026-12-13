@@ -165,9 +165,9 @@ async def home(
     if current is not None:
         fields.append(f"**낚시터** 🗺️ {current.name}")
     if today.species is not None:
+        state = "✅ 오늘 잡음" if today.caught else f"첫 1마리 보너스 {money(today.bonus)}"
         fields.append(
-            f"**오늘의 물고기** {stack_emoji(today.species)} {today.species.name} "
-            f"(첫 1마리 보너스 {money(today.bonus)})"
+            f"**오늘의 물고기** {stack_emoji(today.species)} {today.species.name} ({state})"
         )
     status = f"잔액 {money(wallet.balance)}"
     if last := LAST.get(user.id):
@@ -186,16 +186,22 @@ async def home(
         actions=(
             row(
                 button(Key(APP, "storage", owner), "보관함", emoji="🧺"),
+                button(Key(APP, "aquarium", owner), "수족관", emoji="🐠"),
                 button(Key(APP, "dex", owner), "도감", emoji="📖"),
                 button(Key(APP, "rank", owner), "순위", emoji="🏆"),
                 button(Key(APP, "letters", owner), "병 편지", emoji="🍾"),
-                button(Key(APP, "rod", owner), "낚싯대", emoji="🎣"),
             ),
             row(
                 button(
                     Key(APP, "spots", owner),
                     "낚시터",
                     emoji="🗺️",
+                    style=discord.ButtonStyle.primary,
+                ),
+                button(
+                    Key(APP, "rod", owner),
+                    "낚싯대",
+                    emoji="🎣",
                     style=discord.ButtonStyle.primary,
                 ),
                 button(

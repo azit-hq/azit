@@ -3844,13 +3844,18 @@
         "type": "object",
         "description": "오늘의 물고기 응답",
         "required": [
-          "bonus"
+          "bonus",
+          "caught"
         ],
         "properties": {
           "bonus": {
             "type": "integer",
             "format": "int64",
             "description": "그날 처음 잡으면 받는 보너스"
+          },
+          "caught": {
+            "type": "boolean",
+            "description": "오늘 이미 잡아 보너스를 받았는지"
           },
           "species": {
             "oneOf": [

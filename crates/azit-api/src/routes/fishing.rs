@@ -459,6 +459,8 @@ pub struct TodayResponse {
     pub species: Option<SpeciesView>,
     /// 그날 처음 잡으면 받는 보너스
     pub bonus: i64,
+    /// 오늘 이미 잡아 보너스를 받았는지
+    pub caught: bool,
 }
 
 /// 낚싯대를 던집니다. 결과는 서버가 지금 정하고, `wait_ms` 뒤에 입질이 옵니다.
@@ -1241,16 +1243,18 @@ pub async fn get_odds(
 )]
 pub async fn get_today(
     State(state): State<AppState>,
-    Actor(_): Actor,
+    Actor(user): Actor,
 ) -> Result<Json<TodayResponse>, ApiError> {
     let mut conn = state.pool.acquire().await?;
     let settings = settings::fishing(&mut conn).await?;
     let day = settings::today(&mut conn, Utc::now()).await?;
     drop(conn);
     let species = fishing::todays_fish(&state.pool, day).await?;
+    let caught = fishing::todays_fish_claimed(&state.pool, user, day).await?;
     Ok(Json(TodayResponse {
         species: species.map(species_view),
         bonus: settings.todays_fish_bonus,
+        caught,
     }))
 }
 

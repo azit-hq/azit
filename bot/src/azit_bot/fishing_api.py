@@ -312,6 +312,7 @@ class Today(BaseModel):
 
     species: Species | None
     bonus: int
+    caught: bool = False
 
 
 class ThrownBottle(BaseModel):
