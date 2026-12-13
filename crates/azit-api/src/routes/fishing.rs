@@ -64,6 +64,8 @@ pub struct CastResponse {
     pub rod_granted: bool,
     /// 입질까지 기다릴 시간 (밀리초)
     pub wait_ms: i64,
+    /// 입질 화면이 뜬 뒤 챔질할 수 있는 시간 (밀리초)
+    pub window_ms: i64,
     pub bite_at: DateTime<Utc>,
     /// 대결에 기록되는 낚시면 그 대결 ID
     pub duel_id: Option<Uuid>,
@@ -505,6 +507,7 @@ pub async fn cast(
                 rod_level: cast.rod_level,
                 rod_granted: cast.rod_granted,
                 wait_ms: cast.wait_ms,
+                window_ms: cast.window_ms,
                 bite_at: cast.bite_at,
                 duel_id: cast.duel_id,
             })

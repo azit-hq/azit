@@ -318,10 +318,12 @@ def test_bite_keeps_the_label_turns_green_and_pings_the_owner() -> None:
 
 
 async def test_bite_edit_allows_only_the_owner_mention(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def no_wait(_: float) -> None:
-        return None
+    waits: list[float] = []
 
-    monkeypatch.setattr(fishing_app.asyncio, "sleep", no_wait)
+    async def record(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr(fishing_app.asyncio, "sleep", record)
     d = fishing_deps(f_shown=AsyncMock())
     i = interaction(1)
     fishing_app.LIVE["c1"] = fishing_app.Live()
@@ -332,6 +334,8 @@ async def test_bite_edit_allows_only_the_owner_mention(monkeypatch: pytest.Monke
     assert [u.id for u in bite["allowed_mentions"].users] == [1]
     # 결과로 바뀌면 멘션을 다시 막습니다.
     assert closed["allowed_mentions"].users is False
+    # 챔질 시간(5초)이 지나면 바로 도망간 것으로 닫습니다.
+    assert waits[-1] == 5 + fishing_app.ESCAPE_GRACE
 
 
 async def test_reel_result_uses_grade_color_and_remembers_last_catch() -> None:

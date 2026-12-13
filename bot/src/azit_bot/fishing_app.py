@@ -44,8 +44,8 @@ from azit_bot.ui import (
 
 APP = "fish"
 ROW_SIZE = 5
-# 입질 화면을 띄운 뒤 아무도 누르지 않으면 이만큼 기다렸다가 판을 닫습니다.
-REEL_TIMEOUT = 60.0
+# 챔질 시간이 끝난 뒤 네트워크 지연을 감안해 이만큼 더 기다렸다가 "도망갔다"로 닫습니다.
+ESCAPE_GRACE = 1.0
 SEP = "."
 FOLDED_TEXT = "🔚 이 낚시 자리는 아래로 옮겼어요."
 
@@ -394,12 +394,12 @@ async def _bite_later(
         await deps.fishing.shown(interaction.user.id, cast.cast_id)
     except ApiError as err:
         log.warning("failed to mark bite as shown: %s", err.code)
-    await asyncio.sleep(REEL_TIMEOUT)
+    await asyncio.sleep(cast.window_ms / 1000 + ESCAPE_GRACE)
     async with live.lock:
         if live.reeled:
             return
         live.reeled = True
-    # 아무도 누르지 않은 판은 놓친 것으로 닫습니다.
+    # 챔질 시간 안에 안 누른 판은 물고기가 도망간 것으로 닫습니다.
     try:
         reel = await deps.fishing.reel(interaction.user.id, f"reel-{cast.cast_id}", cast.cast_id)
         view = result_view(deps, interaction.user, reel, spot, round_no, short_id(interaction.id))

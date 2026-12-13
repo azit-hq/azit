@@ -115,8 +115,8 @@ def reel_card(
         )
     elif reel.outcome == "missed" or reel.fish is None:
         card = Card(
-            "💨 놓쳤다...",
-            "너무 늦게 들었어요. 다음엔 조금 더 빨리!",
+            "💨 물고기가 도망갔다...",
+            "너무 늦게 들었어요. 입질이 오면 바로 낚싯대를 드세요!",
             ACCENT_DANGER,
             header=header,
             thumbnail=thumbnail,

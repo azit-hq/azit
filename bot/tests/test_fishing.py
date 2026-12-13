@@ -158,7 +158,7 @@ def test_reel_card_for_misses() -> None:
     missed_card = reel_card(missed, money, HEADER)
 
     assert "너무 일찍" in early_card.title
-    assert "놓쳤다" in missed_card.title
+    assert "도망갔다" in missed_card.title
     assert early_card.accent == ACCENT_DANGER == missed_card.accent
 
 
@@ -419,7 +419,7 @@ def test_reel_card_appends_duel_line() -> None:
 
     card = reel_card(missed, money, HEADER, duel_line="⚔️ 점수")
 
-    assert card.body == "너무 늦게 들었어요. 다음엔 조금 더 빨리!\n\n⚔️ 점수"
+    assert card.body == "너무 늦게 들었어요. 입질이 오면 바로 낚싯대를 드세요!\n\n⚔️ 점수"
 
 
 def test_dex_card_hides_undiscovered_species() -> None:

@@ -2263,6 +2263,7 @@
           "rod_level",
           "rod_granted",
           "wait_ms",
+          "window_ms",
           "bite_at"
         ],
         "properties": {
@@ -2298,6 +2299,11 @@
             "type": "integer",
             "format": "int64",
             "description": "입질까지 기다릴 시간 (밀리초)"
+          },
+          "window_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "입질 화면이 뜬 뒤 챔질할 수 있는 시간 (밀리초)"
           }
         }
       },

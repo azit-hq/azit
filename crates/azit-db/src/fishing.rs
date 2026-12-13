@@ -110,6 +110,8 @@ pub struct CastStarted {
     pub bite_at: DateTime<Utc>,
     /// 던진 뒤 입질까지 걸리는 시간 (밀리초)
     pub wait_ms: i64,
+    /// 입질 화면이 뜬 뒤 챔질할 수 있는 시간 (밀리초)
+    pub window_ms: i64,
     /// 대결에 기록되는 낚시면 그 대결
     pub duel_id: Option<Uuid>,
 }
@@ -323,6 +325,7 @@ pub async fn start_cast(
         rod_granted,
         bite_at: timing.bite_at,
         wait_ms,
+        window_ms: timing.window_ms,
         duel_id,
     })
 }
