@@ -59,9 +59,16 @@ pub fn internal_router(state: AppState) -> Router {
             "/v1/fishing/species/{species_id}/ranking",
             get(fishing::get_ranking),
         )
+        .route(
+            "/v1/fishing/species/{species_id}",
+            get(fishing::get_species),
+        )
         .route("/v1/fishing/today", get(fishing::get_today))
         .route("/v1/fishing/odds", get(fishing::get_odds))
-        .route("/v1/fishing/bottles", post(fishing_social::throw_bottle))
+        .route(
+            "/v1/fishing/bottles",
+            get(fishing_social::list_bottles).post(fishing_social::throw_bottle),
+        )
         .route(
             "/v1/fishing/bottles/{id}",
             delete(fishing_social::delete_bottle),

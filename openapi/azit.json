@@ -244,6 +244,61 @@
       }
     },
     "/v1/fishing/bottles": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "내가 띄운 편지와 건진 편지를 최근 순으로 조회합니다. 내용은 봇이 본인에게만 보여 줍니다.",
+        "operationId": "list_bottles",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1~50, 기본 20",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BottleListResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "fishing"
@@ -1044,6 +1099,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SalePlanResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
+    "/v1/fishing/species/{species_id}": {
+      "get": {
+        "tags": [
+          "fishing"
+        ],
+        "summary": "어종 정보 카드에 쓰는 길이·가치 범위와 서버 기록을 조회합니다.",
+        "operationId": "get_species",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "species_id",
+            "in": "path",
+            "description": "어종 ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeciesStatsResponse"
                 }
               }
             }
@@ -2040,6 +2152,21 @@
         ],
         "description": "배팅액 입력 방식"
       },
+      "BottleListResponse": {
+        "type": "object",
+        "description": "병 편지 목록 응답",
+        "required": [
+          "bottles"
+        ],
+        "properties": {
+          "bottles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BottleView"
+            }
+          }
+        }
+      },
       "BottleRequest": {
         "type": "object",
         "description": "병 편지 던지기 요청",
@@ -2077,18 +2204,26 @@
       },
       "BottleView": {
         "type": "object",
-        "description": "함께 건진 병 편지",
+        "description": "내가 띄웠거나 건진 병 편지",
         "required": [
           "id",
           "thrower_id",
           "message",
-          "gift"
+          "thrown_at"
         ],
         "properties": {
-          "gift": {
-            "type": "integer",
-            "format": "int64",
-            "description": "병에 들어 있던 보상"
+          "found_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "found_by": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "integer",
@@ -2098,8 +2233,11 @@
             "type": "string"
           },
           "thrower_id": {
+            "type": "string"
+          },
+          "thrown_at": {
             "type": "string",
-            "description": "던진 사람 Discord ID (문자열)"
+            "format": "date-time"
           }
         }
       },
@@ -3022,6 +3160,24 @@
           "fish_theft"
         ]
       },
+      "RecordHolder": {
+        "type": "object",
+        "description": "사람과 값 한 쌍 (기록 보유자)",
+        "required": [
+          "user_id",
+          "value"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "길이(0.1cm) 또는 마리 수"
+          }
+        }
+      },
       "ReelResponse": {
         "type": "object",
         "description": "챔질 응답",
@@ -3400,6 +3556,76 @@
           "heads",
           "tails"
         ]
+      },
+      "SpeciesStatsResponse": {
+        "type": "object",
+        "description": "어종 정보 응답",
+        "required": [
+          "species",
+          "min_value",
+          "max_value",
+          "server_count",
+          "my_count"
+        ],
+        "properties": {
+          "first_discoverer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "longest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordHolder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "가장 길 때 가치"
+          },
+          "min_value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "가장 짧을 때 가치"
+          },
+          "most_caught": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordHolder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "my_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shortest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordHolder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "species": {
+            "$ref": "#/components/schemas/SpeciesView"
+          }
+        }
       },
       "SpeciesView": {
         "type": "object",
