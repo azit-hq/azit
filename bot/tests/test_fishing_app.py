@@ -407,23 +407,6 @@ async def test_letters_list_and_private_read() -> None:
     assert sent["ephemeral"] and "> 안녕" in texts(sent["view"])
 
 
-async def test_found_bottle_is_announced_publicly() -> None:
-    from azit_bot.fishing_api import Bottle
-
-    found = reel().model_copy(
-        update={"bottle": Bottle(id=3, thrower_id="2", message="안녕하세요", gift=0)}
-    )
-    d = fishing_deps(f_reel=AsyncMock(return_value=found))
-    r = press(Key("fish", "reel", 1, "c1..1"), d)
-
-    await Router.handlers[("fish", "reel")](r)
-
-    assert "아래 낚시 소식에 공개" in texts(shown(r.interaction))
-    [call] = r.interaction.followup.send.await_args_list
-    assert "ephemeral" not in call.kwargs
-    assert "<@2>님의 병 편지\n> 안녕하세요" in texts(call.kwargs["view"])
-
-
 async def test_hub_marks_todays_fish_as_caught() -> None:
     d = fishing_deps(f_today=AsyncMock(return_value=Today(species=CARP, bonus=500, caught=True)))
     view = await fishing_app.home(d, interaction().user)  # type: ignore[arg-type]

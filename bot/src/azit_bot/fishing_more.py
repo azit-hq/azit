@@ -430,14 +430,14 @@ async def letters(deps: Deps, user: User) -> discord.ui.LayoutView:
 
 
 class LetterModal(discord.ui.Modal, title="🍾 병 편지 쓰기"):
-    """병 편지 내용을 받는 입력창. 누군가 건지면 채널 낚시 소식에 공개됩니다."""
+    """병 편지 내용을 받는 입력창. 내용은 낚은 사람에게만 보입니다."""
 
     def __init__(self, deps: Deps) -> None:
         super().__init__()
         self.deps = deps
         self.add_item(
             discord.ui.TextDisplay(
-                "띄우는 데 쌀이 들어요. 누군가 건지면 **채널 낚시 소식에 공개돼요.**"
+                "띄우는 데 쌀이 들어요. 누군가 낚으면 그 사람에게만 한 번 보여요."
             )
         )
         self.message = discord.ui.TextInput(
