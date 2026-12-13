@@ -25,6 +25,8 @@ from azit_bot.ui import (
     ACCENT_MUTED,
     ACCENT_WATER,
     Card,
+    balance_line,
+    object_particle,
 )
 
 GRADE_LABELS = {
@@ -43,21 +45,23 @@ DUEL_STATUS_LABELS = {
     "expired": "수락 시간 지남",
 }
 GRADE_ACCENTS = {
-    "common": discord.Colour.light_grey(),
-    "uncommon": discord.Colour.green(),
-    "rare": discord.Colour.blue(),
-    "epic": discord.Colour.purple(),
-    "legendary": discord.Colour.gold(),
-    "mythic": discord.Colour.red(),
+    "common": discord.Colour(0xB5BAC1),
+    "uncommon": discord.Colour(0x23A55A),
+    "rare": discord.Colour(0x3BA0E6),
+    "epic": discord.Colour(0xA970FF),
+    "legendary": discord.Colour(0xF0B232),
+    "mythic": discord.Colour(0xF23F43),
 }
+# 등급은 어디서나 같은 색 동그라미로 보여 줍니다. 카드 띠 색과 맞춥니다.
 GRADE_EMOJIS = {
-    "common": "🐟",
-    "uncommon": "🐟",
-    "rare": "🐠",
-    "epic": "🐡",
-    "legendary": "🦈",
-    "mythic": "🐉",
+    "common": "⚪",
+    "uncommon": "🟢",
+    "rare": "🔵",
+    "epic": "🟣",
+    "legendary": "🟡",
+    "mythic": "🔴",
 }
+JUNK_EMOJI = "🥾"
 DUEL_ACCENTS = {
     "pending": ACCENT_INFO,
     "active": ACCENT_WATER,
@@ -105,16 +109,16 @@ def reel_card(
     """
     if reel.outcome == "too_early":
         card = Card(
-            "💨 너무 일찍 들어 올렸습니다",
-            "찌가 움직이기도 전에 낚싯대를 들어서 물고기가 달아났습니다.",
+            "💨 너무 일찍 들었다...",
+            "찌가 움직이기도 전에 들어서 물고기가 달아났어요.",
             ACCENT_DANGER,
             header=header,
             thumbnail=thumbnail,
         )
     elif reel.outcome == "missed" or reel.fish is None:
         card = Card(
-            "🫧 놓쳤습니다...",
-            "입질이 오면 바로 챔질해 보세요.",
+            "💨 놓쳤다...",
+            "너무 늦게 들었어요. 다음엔 조금 더 빨리!",
             ACCENT_DANGER,
             header=header,
             thumbnail=thumbnail,
@@ -135,8 +139,8 @@ def catch_card(
     *,
     bottle_secret: bool = False,
 ) -> Card:
+    """잡은 물고기 카드입니다. 띠 색이 등급 색이고, 공지할 만한 결과는 제목을 크게 씁니다."""
     junk = fish.species.is_junk
-    footer = None if reel.balance is None else f"잔액 {money(reel.balance)}"
     if fish.species.steals:
         accent = ACCENT_DANGER
     elif junk:
@@ -144,77 +148,72 @@ def catch_card(
     else:
         accent = GRADE_ACCENTS[fish.species.grade]
     return Card(
-        f"{fish_emoji(fish)} {fish_name(fish)}",
+        f"{fish_emoji(fish)} {object_particle(fish_name(fish))} 낚았다!",
         catch_body(reel, fish, money, bottle_secret=bottle_secret),
         accent,
-        footer,
-        large=fish.announce or (not junk and fish.species.grade in LARGE_GRADES),
+        None,
+        large=fish.announce or fish.server_record,
         header=header,
         thumbnail=thumbnail,
     )
 
 
+def catch_delta(reel: Reel) -> int:
+    """이번 판에 지갑이 바뀐 만큼입니다. (보너스와 병 선물에서 뺏긴 돈을 뺀 값)"""
+    fish = reel.fish
+    if fish is None:
+        return 0
+    gift = reel.bottle.gift if reel.bottle is not None else 0
+    return fish.first_catch_bonus + fish.todays_fish_bonus + gift - fish.stolen
+
+
 def is_notable(reel: Reel) -> bool:
-    """다시 던질 때 덮어쓰지 않고 채널에 남겨 둘 결과인지 봅니다."""
+    """채널에 따로 알릴 결과인지 봅니다. 등급 기준은 서버 설정(공지 최소 등급)을 따릅니다."""
     fish = reel.fish
     if reel.outcome != "caught" or fish is None:
         return False
     if reel.bottle is not None or reel.duel_id is not None:
         return True
-    high = not fish.species.is_junk and fish.species.grade in LARGE_GRADES
-    return (
-        fish.announce
-        or high
-        or fish.first_catch
-        or fish.server_record
-        or fish.todays_fish_bonus > 0
-        or fish.stolen > 0
-    )
+    return fish.announce or fish.server_record or fish.stolen > 0
 
 
 def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: bool = False) -> str:
-    """잡은 물고기의 설명, 길이·가치·등급, 보너스 소식을 적습니다."""
-    parts: list[str] = []
-    if fish.species.description:
-        parts.append("\n".join(f"> {line}" for line in fish.species.description.splitlines()))
-    stats = f"**길이** {format_length(fish.length)}"
+    """등급·길이·가치 한 줄, 기록·보너스 소식, 잔액 줄, 설명 순으로 적습니다."""
+    stats = [grade_tag(fish.species), f"길이 {format_length(fish.length)}"]
     if not fish.species.steals:
-        stats += f"　**가치** {money(fish.value)}"
-    if not fish.species.is_junk:
-        stats += f"　**등급** {GRADE_LABELS[fish.species.grade]}"
-    if not fish.species.steals and fish.value > 0:
-        stats += f"\n💰 **지금 팔면 {money(fish.sale_value)}**"
-        if is_discounted(fish.sale_parts):
-            sale = reel.sale
-            reason = discount_reason(fish.sale_parts, sale.sold_today, sale.tiers, money)
-            stats += f"\n-# {reason} · {reset_text(sale)}"
-    parts.append(stats)
-    news: list[str] = []
+        stats.append(f"가치 {money(fish.value)}")
+    lines = [" · ".join(stats)]
+    if fish.server_record:
+        lines.append("🏆 **서버 최고 기록!**")
+    elif fish.personal_record:
+        lines.append("📏 내 최고 기록!")
     if fish.species.steals:
         if fish.stolen > 0:
-            news.append(f"💸 지갑을 물고 도망갔습니다! **-{money(fish.stolen)}**")
+            lines.append(f"💸 지갑을 물고 도망갔다! **-{money(fish.stolen)}**")
         else:
-            news.append("💸 지갑을 물고 도망가려 했지만 지갑이 텅 비어 있었습니다.")
+            lines.append("💸 지갑을 물고 도망가려 했지만 지갑이 텅 비어 있었어요.")
     if fish.first_catch:
-        news.append(f"📖 처음 잡은 어종입니다! 보너스 **{money(fish.first_catch_bonus)}**")
-    if fish.server_record:
-        news.append("🏆 서버 최고 기록입니다!")
-    elif fish.personal_record:
-        news.append("📏 내 최고 기록입니다!")
+        lines.append(f"📖 처음 잡은 물고기! 보너스 **+{money(fish.first_catch_bonus)}**")
     if fish.todays_fish_bonus > 0:
-        news.append(f"🌟 오늘의 물고기! 보너스 **{money(fish.todays_fish_bonus)}**")
+        lines.append(f"🌟 오늘의 물고기! 보너스 **+{money(fish.todays_fish_bonus)}**")
     if reel.bottle is not None:
         bottle = reel.bottle
-        news.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌습니다.")
+        lines.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌어요.")
         if bottle_secret:
-            news.append("-# 편지 내용은 건진 사람에게만 보여요.")
+            lines.append("-# 편지 내용은 건진 사람에게만 보여요.")
         else:
-            news.append(bottle_text(bottle.message))
+            lines.append(bottle_text(bottle.message))
         if bottle.gift > 0:
-            news.append(f"🎁 병 안에 **{money(bottle.gift)}**이 들어 있었습니다.")
-    if news:
-        parts.append("\n".join(news))
-    return "\n\n".join(parts)
+            lines.append(f"🎁 병 안에 **{money(bottle.gift)}**이 들어 있었어요.")
+    if not fish.species.steals and fish.value > 0 and is_discounted(fish.sale_parts):
+        sale = reel.sale
+        reason = discount_reason(fish.sale_parts, sale.sold_today, sale.tiers, money)
+        lines.append(f"-# 지금 팔면 {money(fish.sale_value)} · {reason} · {reset_text(sale)}")
+    if reel.balance is not None:
+        lines.append(balance_line(money(reel.balance), catch_delta(reel), money))
+    if fish.species.description:
+        lines.append(f"-# {' '.join(fish.species.description.split())}")
+    return "\n".join(lines)
 
 
 def bottle_text(message: str) -> str:
@@ -245,39 +244,58 @@ def dex_card(dex: Dex, owner: str, *, grade: str | None = None, page: int = 0) -
     shown = entries[page * DEX_PAGE_SIZE : (page + 1) * DEX_PAGE_SIZE]
     lines: list[str] = []
     for entry in shown:
-        label = GRADE_LABELS[entry.species.grade]
+        dot = stack_emoji(entry.species)
         if entry.caught_count == 0:
-            lines.append(f"❔ ??? [{label}]")
+            lines.append(f"{dot} **???**\n-# └ 아직 못 잡음")
             continue
         best = format_length(entry.max_length or 0)
-        first = f" · 최초 발견 <@{entry.first_discoverer}>" if entry.first_discoverer else ""
         lines.append(
-            f"{stack_emoji(entry.species)} **{species_label(entry.species)}** "
-            f"{entry.caught_count:,}마리 · 최고 {best}\n"
-            f"-# 서버 {entry.server_count:,}마리{first}"
+            f"{dot} **{fish_title(entry.species)}** · {entry.caught_count:,}마리\n"
+            f"-# └ 내 최고 {best} · 서버 {entry.server_count:,}마리"
         )
-    scope = "전체" if grade is None else GRADE_LABELS[grade]
     return Card(
-        f"📖 {owner}님의 도감 · {dex.discovered}/{dex.total}",
-        "\n".join(lines) or "이 등급에는 어종이 없습니다.",
+        f"📖 도감 {dex.discovered}/{dex.total}",
+        "\n".join(lines) or "이 등급에는 물고기가 없습니다.",
         ACCENT_INFO if grade is None else GRADE_ACCENTS[grade],
-        f"{scope} · {page + 1}/{dex_page_count(dex, grade)}쪽",
+        dex_summary(dex),
     )
+
+
+def dex_summary(dex: Dex) -> str:
+    """등급별로 잡은 수를 한 줄로 적습니다. (예: ⚪ 4/12 · 🟢 9/20)"""
+    parts = []
+    for key, dot in GRADE_EMOJIS.items():
+        entries = [e for e in dex.entries if e.species.grade == key and not e.species.is_junk]
+        if entries:
+            caught = sum(1 for e in entries if e.caught_count > 0)
+            parts.append(f"{dot} {caught}/{len(entries)}")
+    return " · ".join(parts)
+
+
+def fish_title(species: Species) -> str:
+    """등급 꼬리표 없는 이름입니다. 변종은 ✨를 붙입니다."""
+    return f"{species.name} ✨" if species.is_variant else species.name
 
 
 def dex_page_count(dex: Dex, grade: str | None = None) -> int:
     return max(1, -(-len(_dex_entries(dex, grade)) // DEX_PAGE_SIZE))
 
 
-def ranking_card(ranking: Ranking) -> Card:
+def ranking_card(ranking: Ranking, me: int | str | None = None) -> Card:
+    """어종별 최대 길이 순위입니다. `me`가 순위 안에 있으면 바닥 글에 적습니다."""
     lines = [
-        f"{_rank_mark(rank)} <@{entry.user_id}> **{format_length(entry.max_length)}**"
+        f"{_rank_mark(rank)} **{format_length(entry.max_length)}** <@{entry.user_id}>"
         for rank, entry in enumerate(ranking.entries, start=1)
     ]
+    mine = next(
+        (rank for rank, e in enumerate(ranking.entries, start=1) if e.user_id == str(me)), None
+    )
+    footer = None if me is None else (f"내 순위: {mine}위" if mine else "내 순위: 순위 밖")
     return Card(
-        f"🏆 {species_label(ranking.species)} 랭킹",
+        f"{stack_emoji(ranking.species)} {fish_title(ranking.species)} · 최대 길이",
         "\n".join(lines) or "아직 잡은 사람이 없습니다.",
         ACCENT_GOLD,
+        footer,
     )
 
 
@@ -358,7 +376,14 @@ def duel_progress(duel: Duel, user_id: int | str, money: Money) -> str:
 
 
 def stack_emoji(species: Species) -> str:
-    return "🥾" if species.is_junk else GRADE_EMOJIS[species.grade]
+    return JUNK_EMOJI if species.is_junk else GRADE_EMOJIS[species.grade]
+
+
+def grade_tag(species: Species) -> str:
+    """등급 동그라미와 이름입니다. (예: 🔵 희귀, 쓰레기는 🥾 쓰레기)"""
+    if species.is_junk:
+        return f"{JUNK_EMOJI} 쓰레기"
+    return f"{GRADE_EMOJIS[species.grade]} {GRADE_LABELS[species.grade]}"
 
 
 def _hundredths(value: int, unit: str) -> str:

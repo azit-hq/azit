@@ -22,7 +22,7 @@ from azit_bot.sale_text import (
     sale_gauge,
 )
 from azit_bot.storage_text import arrange, group_line, group_stacks, page_count, page_of
-from azit_bot.ui import info_button, row
+from azit_bot.ui import gauge, info_button, pager, row
 
 GRADES: tuple[Grade, ...] = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
 # 자주 쓰는 기준: 팔 등급 묶음(비트) → 이름. 비트 0이 일반입니다.
@@ -89,7 +89,8 @@ async def storage(
             emoji="💰",
             style=discord.ButtonStyle.success,
             disabled=not data.stacks,
-        )
+        ),
+        button(Key(APP, "aquarium", user.id), "수족관", emoji="🐠"),
     ]
     if data.next_upgrade_cost is not None:
         actions.append(
@@ -100,26 +101,20 @@ async def storage(
                 disabled=wallet.balance < data.next_upgrade_cost,
             )
         )
+    rows: list[discord.ui.Item] = [row(*actions)]
     if pages > 1:
-        actions.append(
-            button(Key(APP, "storage", user.id, str(page - 1)), "", emoji="◀️", disabled=page == 0)
-        )
-        actions.append(
-            button(
-                Key(APP, "storage", user.id, str(page + 1)),
-                "",
-                emoji="▶️",
-                disabled=page >= pages - 1,
-            )
+        rows.append(
+            pager(lambda to, slot: Key(APP, "storage", user.id, f"{to}.{slot}"), page, pages)
         )
     return screen(
         user,
         "보관함",
         tab="storage",
-        title=f"🧺 {data.name} {data.held:,}/{data.capacity:,}마리",
-        body="\n".join(lines),
-        footer=f"{page + 1}/{pages}쪽 · {len(groups):,}종",
-        actions=(row(*actions),),
+        title=f"🧺 {data.name}",
+        body=f"{gauge(data.held, data.capacity)} · 총 가치 {money(data.sell_all_value)}",
+        items=(discord.ui.TextDisplay("\n".join(lines)),),
+        footer=f"{len(groups):,}종",
+        actions=tuple(rows),
         balance=money(wallet.balance),
     ).view()
 
@@ -295,7 +290,8 @@ class RuleModal(discord.ui.Modal, title="💰 판매 기준"):
 
 @Router.route(APP, "storage")
 async def on_storage(press: Press) -> None:
-    page = int(press.arg) if press.arg.lstrip("-").isdecimal() else 0
+    text = press.arg.partition(".")[0]
+    page = int(text) if text.lstrip("-").isdecimal() else 0
     await press.show_from(lambda: storage(press.deps, press.user, page))
 
 

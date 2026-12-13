@@ -269,6 +269,44 @@ class Ranking(BaseModel):
     entries: list[RankingEntry]
 
 
+class RecordHolder(BaseModel):
+    """기록 보유자 (길이는 0.1cm, 포획은 마리 수)"""
+
+    user_id: str
+    value: int
+
+
+class SpeciesStats(BaseModel):
+    """물고기 정보 카드에 쓰는 범위와 서버 기록"""
+
+    species: Species
+    min_value: int
+    max_value: int
+    server_count: int
+    my_count: int
+    first_discoverer: str | None
+    most_caught: RecordHolder | None
+    longest: RecordHolder | None
+    shortest: RecordHolder | None
+
+
+class BottleRecord(BaseModel):
+    """내가 띄웠거나 건진 병 편지"""
+
+    id: int
+    thrower_id: str
+    message: str
+    thrown_at: datetime
+    found_by: str | None
+    found_at: datetime | None
+
+
+class Bottles(BaseModel):
+    """병 편지 목록"""
+
+    bottles: list[BottleRecord]
+
+
 class Today(BaseModel):
     """오늘의 물고기"""
 
@@ -436,6 +474,16 @@ class FishingApi:
             f"/v1/fishing/species/{species_id}/ranking",
             user_id,
             params={"limit": limit},
+        )
+
+    async def species(self, user_id: int, species_id: int) -> SpeciesStats:
+        return await self.api.request(
+            SpeciesStats, "GET", f"/v1/fishing/species/{species_id}", user_id
+        )
+
+    async def bottles(self, user_id: int, limit: int = 20) -> Bottles:
+        return await self.api.request(
+            Bottles, "GET", "/v1/fishing/bottles", user_id, params={"limit": limit}
         )
 
     async def odds(self, user_id: int, spot: str | None = None) -> FishingOdds:

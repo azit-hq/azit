@@ -158,7 +158,7 @@ def test_reel_card_for_misses() -> None:
     missed_card = reel_card(missed, money, HEADER)
 
     assert "너무 일찍" in early_card.title
-    assert "놓쳤습니다" in missed_card.title
+    assert "놓쳤다" in missed_card.title
     assert early_card.accent == ACCENT_DANGER == missed_card.accent
 
 
@@ -187,20 +187,19 @@ def test_reel_card_for_catch() -> None:
 
     card = reel_card(reel, money, HEADER)
 
-    assert card.title == "🐠 잉어"
+    assert card.title == "🔵 잉어를 낚았다!"
     assert card.accent == GRADE_ACCENTS["rare"]
     assert card.body is not None
-    assert "> 강에 사는 물고기.\n> 잉어 왕이라는 소문이 있다." in card.body
-    assert "**길이** 12.34m" in card.body
-    assert "**등급** 희귀" in card.body
-    assert "보너스 **250톨**" in card.body
+    assert card.body.startswith("🔵 희귀 · 길이 12.34m · 가치 ")
+    assert "-# 강에 사는 물고기. 잉어 왕이라는 소문이 있다." in card.body
+    assert "보너스 **+250톨**" in card.body
     assert "서버 최고 기록" in card.body
     assert "내 최고 기록" not in card.body
-    assert card.footer == "잔액 300톨"
+    assert "잔액 : **300톨** (+250톨)" in card.body
     assert card.header == HEADER
-    assert "지금 팔면 50톨" in card.body
     assert "넘게 팔아서" not in card.body
-    assert not card.large
+    # 서버 신기록은 크게 씁니다.
+    assert card.large
 
 
 def test_reel_card_warns_when_sale_is_diminished() -> None:
@@ -216,7 +215,7 @@ def test_reel_card_warns_when_sale_is_diminished() -> None:
     body = reel_card(reel, money, HEADER).body
 
     assert body is not None
-    assert "**가치** 1,000톨" in body
+    assert "가치 1,000톨" in body
     assert "지금 팔면 500톨" in body
     assert "오늘 6,000톨 넘게 팔아서 50%만 받아요" in body
     assert "<t:" in body
@@ -241,10 +240,10 @@ def test_reel_card_for_junk_hides_grade() -> None:
 
     card = reel_card(reel, money, HEADER)
 
-    assert card.title == "🥾 장화"
+    assert card.title == "🥾 장화를 낚았다!"
     assert card.accent == ACCENT_MUTED
-    assert card.body is not None and "등급" not in card.body and ">" not in card.body
-    assert not card.large
+    assert card.body is not None and "영웅" not in card.body
+    assert card.body.startswith("🥾 쓰레기 · ")
 
 
 def test_reel_card_for_thief_shows_stolen_rice() -> None:
@@ -262,10 +261,10 @@ def test_reel_card_for_thief_shows_stolen_rice() -> None:
 
     assert card.accent == ACCENT_DANGER
     assert card.body is not None
-    assert "지갑을 물고 도망갔습니다! **-300톨**" in card.body
+    assert "지갑을 물고 도망갔다! **-300톨**" in card.body
     assert "**가치**" not in card.body
     assert "지금 팔면" not in card.body
-    assert card.footer == "잔액 700톨"
+    assert "잔액 : **700톨** (-50톨)" in card.body
 
     broke = Reel(
         sale=sale_status(),
@@ -419,7 +418,7 @@ def test_reel_card_appends_duel_line() -> None:
 
     card = reel_card(missed, money, HEADER, duel_line="⚔️ 점수")
 
-    assert card.body == "입질이 오면 바로 챔질해 보세요.\n\n⚔️ 점수"
+    assert card.body == "너무 늦게 들었어요. 다음엔 조금 더 빨리!\n\n⚔️ 점수"
 
 
 def test_dex_card_hides_undiscovered_species() -> None:
@@ -448,10 +447,11 @@ def test_dex_card_hides_undiscovered_species() -> None:
 
     card = dex_card(dex, "시우")
 
-    assert card.title == "📖 시우님의 도감 · 1/2"
+    assert card.title == "📖 도감 1/2"
     assert card.body is not None
-    assert "최고 1.23m" in card.body and "최초 발견 <@42>" in card.body
-    assert "❔ ??? [신화]" in card.body and "비밀" not in card.body
+    assert "🔵 **잉어** · 4마리\n-# └ 내 최고 1.23m · 서버 9마리" in card.body
+    assert "🔴 **???**" in card.body and "비밀" not in card.body
+    assert card.footer == "🔵 1/1 · 🔴 0/1"
 
 
 def test_is_notable_keeps_records_and_high_grades() -> None:
@@ -475,5 +475,7 @@ def test_is_notable_keeps_records_and_high_grades() -> None:
     assert not is_notable(reel())
     assert not is_notable(reel(personal_record=True))
     assert is_notable(reel(server_record=True))
-    assert is_notable(reel(first_catch=True))
-    assert is_notable(reel(species=species(grade="epic")))
+    # 첫 발견·높은 등급은 서버 공지 기준(announce)을 따릅니다.
+    assert not is_notable(reel(first_catch=True))
+    assert not is_notable(reel(species=species(grade="epic")))
+    assert is_notable(reel(announce=True))

@@ -4,8 +4,8 @@ from azit_bot.api import InventoryEntry
 from azit_bot.fishing_api import Grade, Species, Stack
 from azit_bot.fishing_text import (
     Money,
+    fish_title,
     format_length,
-    species_label,
     stack_emoji,
 )
 
@@ -86,7 +86,7 @@ def page_of(groups: list[FishGroup], page: int) -> list[FishGroup]:
 
 
 def group_line(group: FishGroup, money: Money) -> str:
-    """(예: 🐡 방어 [영웅] 3마리 · 45.0~72.0cm · 지금 팔면 1,800~2,400톨)"""
+    """굵은 이름 줄과 작은 세부 줄입니다. (예: 🟣 **방어** · 3마리 / └ 45.0cm~72.0cm · 1,800톨)"""
     lengths = format_length(group.longest.length)
     sales = money(group.longest.sale_value)
     if len(group.stacks) > 1:
@@ -95,8 +95,8 @@ def group_line(group: FishGroup, money: Money) -> str:
         high = max(s.sale_value for s in group.stacks)
         sales = money(high) if low == high else f"{money(low)}~{money(high)}"
     return (
-        f"{stack_emoji(group.species)} **{species_label(group.species)}** {group.quantity:,}마리"
-        f" · {lengths} · 지금 팔면 {sales}"
+        f"{stack_emoji(group.species)} **{fish_title(group.species)}** · {group.quantity:,}마리\n"
+        f"-# └ {lengths} · 지금 팔면 {sales}"
     )
 
 

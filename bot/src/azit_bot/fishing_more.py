@@ -1,4 +1,4 @@
-"""낚시 앱의 도감·수족관·더보기(낚시터·낚싯대·랭킹·병 편지·대결 안내) 화면"""
+"""낚시 허브에서 들어가는 도감·물고기 정보·수족관·낚시터·낚싯대·순위·병 편지 화면"""
 
 from __future__ import annotations
 
@@ -10,23 +10,38 @@ import discord
 from azit_bot.api import ApiError
 from azit_bot.fishing_app import APP, SEP, User, home, screen, short_id
 from azit_bot.fishing_text import (
+    GRADE_ACCENTS,
+    GRADE_EMOJIS,
     GRADE_LABELS,
+    bottle_text,
     dex_card,
     dex_page_count,
+    fish_title,
     format_enhancement,
     format_length,
+    grade_tag,
     ranking_card,
     species_label,
     stack_emoji,
 )
 from azit_bot.router import Deps, Key, Press, Router, button, select
 from azit_bot.storage_text import GRADE_ORDER
-from azit_bot.ui import ACCENT_FISHING, Card, notice, row
+from azit_bot.ui import (
+    ACCENT_FISHING,
+    ACCENT_MUTED,
+    Card,
+    Page,
+    back_button,
+    notice,
+    pager,
+    row,
+)
 
 # 수족관·낚시터 줄에 버튼을 붙이는 최대 수입니다. 메시지 컴포넌트 한도(40개) 안에 들어갑니다.
 ROW_LIMIT = 6
 LETTER_MAX_LENGTH = 1000
 SELECT_LIMIT = 25
+NOT_CAUGHT_MESSAGE = "아직 못 잡은 물고기예요. 잡으면 정보를 볼 수 있어요."
 DUEL_HELP = (
     "`/낚시 대결 @상대 판돈`이나 상대 프로필 우클릭 → 앱 → **낚시 대결 신청**으로 신청해요.\n"
     "채널에 점수판이 뜨고, 상대가 수락하면 둘 다 판돈을 맡깁니다.\n"
@@ -38,41 +53,133 @@ DUEL_HELP = (
 async def dex(
     deps: Deps, user: User, grade: str | None = None, page: int = 0
 ) -> discord.ui.LayoutView:
+    """도감 목록입니다. 잡은 물고기만 골라서 정보 카드를 열 수 있습니다."""
     data = await deps.fishing.dex(user.id)
     pages = dex_page_count(data, grade)
     page = min(max(page, 0), pages - 1)
     card = dex_card(data, "", grade=grade, page=page)
     grade_arg = grade or ""
-    grades = select(
-        Key(APP, "dexgrade", user.id),
-        [discord.SelectOption(label="전체 등급", value="all", default=grade is None)]
-        + [
-            discord.SelectOption(label=label, value=key, default=key == grade)
-            for key, label in GRADE_LABELS.items()
-        ],
-        placeholder="등급",
-    )
-    return screen(
-        user,
-        "도감",
-        tab="dex",
-        title=f"📖 도감 {data.discovered}/{data.total}종",
-        body=card.body,
-        footer=card.footer,
-        actions=(
-            row(grades),
+    owner = user.id
+    actions: list[discord.ui.Item] = []
+    caught = sorted(
+        (
+            e
+            for e in data.entries
+            if e.caught_count > 0 and (grade is None or e.species.grade == grade)
+        ),
+        key=lambda e: (-GRADE_ORDER[e.species.grade], e.species.name),
+    )[:SELECT_LIMIT]
+    if caught:
+        actions.append(
             row(
+                select(
+                    Key(APP, "fishinfo", owner),
+                    [
+                        discord.SelectOption(
+                            label=fish_title(e.species)[:100],
+                            value=str(e.species.id),
+                            emoji=stack_emoji(e.species),
+                        )
+                        for e in caught
+                    ],
+                    placeholder="물고기 고르기 (잡은 것만)",
+                )
+            )
+        )
+    actions.append(
+        row(
+            select(
+                Key(APP, "dexgrade", owner),
+                [discord.SelectOption(label="등급: 전체", value="all", default=grade is None)]
+                + [
+                    discord.SelectOption(
+                        label=f"등급: {label}",
+                        value=key,
+                        emoji=GRADE_EMOJIS[key],
+                        default=key == grade,
+                    )
+                    for key, label in GRADE_LABELS.items()
+                ],
+                placeholder="등급",
+            )
+        )
+    )
+    actions.append(row(back_button(Key(APP, "home", owner))))
+    if pages > 1:
+        actions.append(
+            pager(
+                lambda to, slot: Key(APP, "dex", owner, f"{grade_arg}{SEP}{to}{SEP}{slot}"),
+                page,
+                pages,
+            )
+        )
+    return Page(
+        title=card.title,
+        accent=card.accent,
+        body=card.footer,
+        items=(discord.ui.TextDisplay(card.body),),
+        actions=tuple(actions),
+    ).view()
+
+
+async def fish_info(deps: Deps, user: User, species_id: int) -> discord.ui.LayoutView:
+    """물고기 정보 카드입니다. 잡은 물고기 사이를 [이전]·[다음]으로 넘깁니다."""
+    data, stats = await asyncio.gather(
+        deps.fishing.dex(user.id), deps.fishing.species(user.id, species_id)
+    )
+    money = deps.money
+    caught = sorted(
+        (e for e in data.entries if e.caught_count > 0),
+        key=lambda e: (-GRADE_ORDER[e.species.grade], e.species.name),
+    )
+    ids = [e.species.id for e in caught]
+    species = stats.species
+    fields = [
+        f"**길이** {format_length(species.min_length)} ~ {format_length(species.max_length)}",
+        f"**가치** {money(stats.min_value)} ~ {money(stats.max_value)}",
+        f"**서버 누적** {stats.server_count:,}마리",
+        f"**내가 잡은 수** {stats.my_count:,}마리",
+    ]
+    if stats.first_discoverer:
+        fields.append(f"**최초 발견** <@{stats.first_discoverer}>")
+    if stats.most_caught:
+        fields.append(
+            f"**최다 포획** <@{stats.most_caught.user_id}> {stats.most_caught.value:,}마리"
+        )
+    if stats.longest:
+        fields.append(
+            f"**가장 큼** <@{stats.longest.user_id}> {format_length(stats.longest.value)}"
+        )
+    if stats.shortest:
+        fields.append(
+            f"**가장 작음** <@{stats.shortest.user_id}> {format_length(stats.shortest.value)}"
+        )
+    body = grade_tag(species)
+    if species.description:
+        body += f"\n-# {' '.join(species.description.split())}"
+    owner = user.id
+    index = ids.index(species_id) if species_id in ids else -1
+    prev_id = ids[index - 1] if index > 0 else None
+    next_id = ids[index + 1] if 0 <= index < len(ids) - 1 else None
+    return Page(
+        title=f"{stack_emoji(species)} {fish_title(species)}",
+        accent=ACCENT_MUTED if species.is_junk else GRADE_ACCENTS[species.grade],
+        body=body,
+        items=(discord.ui.TextDisplay("\n".join(fields)),),
+        actions=(
+            row(
+                button(Key(APP, "dex", owner), "도감으로", emoji="📖"),
                 button(
-                    Key(APP, "dex", user.id, f"{grade_arg}{SEP}{page - 1}"),
-                    "이전 쪽",
-                    emoji="◀️",
-                    disabled=page == 0,
+                    Key(APP, "fishinfo", owner, f"{prev_id or ''}{SEP}p"),
+                    "이전 물고기",
+                    emoji="◀",
+                    disabled=prev_id is None,
                 ),
                 button(
-                    Key(APP, "dex", user.id, f"{grade_arg}{SEP}{page + 1}"),
-                    "다음 쪽",
-                    emoji="▶️",
-                    disabled=page >= pages - 1,
+                    Key(APP, "fishinfo", owner, f"{next_id or ''}{SEP}n"),
+                    "다음 물고기",
+                    emoji="▶",
+                    disabled=next_id is None,
                 ),
             ),
         ),
@@ -145,31 +252,6 @@ async def aquarium(deps: Deps, user: User, note: str | None = None) -> discord.u
     ).view()
 
 
-async def more(deps: Deps, user: User) -> discord.ui.LayoutView:
-    return screen(
-        user,
-        "더보기",
-        tab="more",
-        title="📋 더보기",
-        body=(
-            "🗺️ **낚시터** 새 낚시터 열기, 낚시터별 물고기\n"
-            "🎣 **낚싯대** 강화하면 희귀한 물고기가 더 잘 나와요\n"
-            "🏆 **랭킹** 어종별 제일 긴 물고기\n"
-            "🍾 **병 편지** 다른 사람이 낚을 편지 띄우기\n"
-            "⚔️ **대결** 판돈을 걸고 3번 낚시해 가치 합으로 승부"
-        ),
-        actions=(
-            row(
-                button(Key(APP, "spots", user.id), "낚시터", emoji="🗺️"),
-                button(Key(APP, "rod", user.id), "낚싯대", emoji="🎣"),
-                button(Key(APP, "rank", user.id), "랭킹", emoji="🏆"),
-                button(Key(APP, "letter", user.id), "병 편지", emoji="🍾"),
-                button(Key(APP, "duelhelp", user.id), "대결", emoji="⚔️"),
-            ),
-        ),
-    ).view()
-
-
 async def spots(deps: Deps, user: User, note: str | None = None) -> discord.ui.LayoutView:
     data, wallet = await asyncio.gather(deps.fishing.spots(user.id), deps.api.wallet(user.id))
     money = deps.money
@@ -191,7 +273,7 @@ async def spots(deps: Deps, user: User, note: str | None = None) -> discord.ui.L
     return screen(
         user,
         "낚시터",
-        tab="more",
+        tab="spots",
         title="🗺️ 낚시터",
         body=note,
         items=tuple(items),
@@ -239,7 +321,7 @@ async def rod(deps: Deps, user: User, note: str | None = None) -> discord.ui.Lay
     return screen(
         user,
         "낚싯대",
-        tab="more",
+        tab="rod",
         title="🎣 낚싯대",
         body="\n".join(lines),
         footer="강화할수록 희귀 이상 물고기가 더 잘 나와요",
@@ -254,11 +336,13 @@ async def rank(deps: Deps, user: User, species_id: int | None = None) -> discord
         (e for e in data.entries if e.server_count > 0),
         key=lambda e: (-GRADE_ORDER[e.species.grade], e.species.name),
     )[:SELECT_LIMIT]
-    body = "어종을 고르면 서버에서 제일 긴 기록을 보여 줘요."
-    title = "🏆 랭킹"
+    body = "물고기를 고르면 서버에서 제일 긴 기록을 보여 줘요."
+    footer = None
+    if species_id is None and caught:
+        species_id = caught[0].species.id
     if species_id is not None:
-        card = ranking_card(await deps.fishing.ranking(user.id, species_id))
-        title, body = card.title, card.body
+        card = ranking_card(await deps.fishing.ranking(user.id, species_id), user.id)
+        body, footer = f"{card.title}\n{card.body}", card.footer
     actions: tuple[discord.ui.Item, ...] = ()
     if caught:
         actions = (
@@ -274,11 +358,70 @@ async def rank(deps: Deps, user: User, species_id: int | None = None) -> discord
                         )
                         for e in caught
                     ],
-                    placeholder="어종 고르기",
+                    placeholder="물고기 고르기",
                 )
             ),
         )
-    return screen(user, "랭킹", tab="more", title=title, body=body, actions=actions).view()
+    return screen(
+        user, tab="rank", title="🏆 순위", body=body, footer=footer, actions=actions
+    ).view()
+
+
+async def letters(deps: Deps, user: User) -> discord.ui.LayoutView:
+    """내가 띄운 편지와 건진 편지 목록입니다. 내용은 골라서 본인에게만 보여 줍니다."""
+    data = await deps.fishing.bottles(user.id)
+    me = str(user.id)
+    thrown = [b for b in data.bottles if b.thrower_id == me]
+    found = [b for b in data.bottles if b.found_by == me]
+    lines: list[str] = []
+    for bottle in data.bottles:
+        if bottle.thrower_id == me:
+            state = (
+                "🌊 떠다니는 중" if bottle.found_by is None else f"🎣 <@{bottle.found_by}>님이 건짐"
+            )
+            lines.append(f"📤 **<t:{int(bottle.thrown_at.timestamp())}:d> 띄움**\n-# └ {state}")
+        elif bottle.found_at is not None:
+            lines.append(
+                f"📥 **<t:{int(bottle.found_at.timestamp())}:d> 건짐**\n"
+                f"-# └ <@{bottle.thrower_id}>님이 띄운 편지"
+            )
+    owner = user.id
+    actions: list[discord.ui.Item] = []
+    if data.bottles:
+        actions.append(
+            row(
+                select(
+                    Key(APP, "readletter", owner),
+                    [
+                        discord.SelectOption(
+                            label=f"#{b.id} {'띄운 편지' if b.thrower_id == me else '건진 편지'}",
+                            value=str(b.id),
+                            emoji="📤" if b.thrower_id == me else "📥",
+                        )
+                        for b in data.bottles[:SELECT_LIMIT]
+                    ],
+                    placeholder="편지 열어 보기",
+                )
+            )
+        )
+    actions.append(
+        row(
+            back_button(Key(APP, "home", owner)),
+            button(
+                Key(APP, "letter", owner),
+                "편지 띄우기",
+                emoji="✉️",
+                style=discord.ButtonStyle.success,
+            ),
+        )
+    )
+    return Page(
+        title="🍾 병 편지",
+        body=f"내가 띄운 편지 {len(thrown)}통 · 건진 편지 {len(found)}통",
+        items=(discord.ui.TextDisplay("\n".join(lines) or "아직 편지가 없어요."),),
+        footer="편지 내용은 고른 사람에게만 보여요",
+        actions=tuple(actions),
+    ).view()
 
 
 class LetterModal(discord.ui.Modal, title="🍾 병 편지 쓰기"):
@@ -318,7 +461,8 @@ class LetterModal(discord.ui.Modal, title="🍾 병 편지 쓰기"):
 
 @Router.route(APP, "dex")
 async def on_dex(press: Press) -> None:
-    grade, _, page = press.arg.partition(SEP)
+    grade, _, rest = press.arg.partition(SEP)
+    page = rest.partition(SEP)[0]
     page_no = int(page) if page.lstrip("-").isdecimal() else 0
     await press.show_from(lambda: dex(press.deps, press.user, grade or None, page_no))
 
@@ -327,6 +471,49 @@ async def on_dex(press: Press) -> None:
 async def on_dex_grade(press: Press) -> None:
     grade = press.values[0] if press.values else "all"
     await press.show_from(lambda: dex(press.deps, press.user, None if grade == "all" else grade, 0))
+
+
+@Router.route(APP, "fishinfo")
+async def on_fish_info(press: Press) -> None:
+    picked = press.values[0] if press.values else press.arg.partition(SEP)[0]
+    if not picked.isdecimal():
+        return
+    species_id = int(picked)
+    try:
+        dex_data = await press.deps.fishing.dex(press.user.id)
+    except ApiError as err:
+        await press.error(err.message)
+        return
+    if not any(e.species.id == species_id and e.caught_count > 0 for e in dex_data.entries):
+        await press.error(NOT_CAUGHT_MESSAGE)
+        return
+    await press.show_from(lambda: fish_info(press.deps, press.user, species_id))
+
+
+@Router.route(APP, "letters")
+async def on_letters(press: Press) -> None:
+    await press.show_from(lambda: letters(press.deps, press.user))
+
+
+@Router.route(APP, "readletter")
+async def on_read_letter(press: Press) -> None:
+    picked = press.values[0] if press.values else ""
+    deps, me = press.deps, str(press.user.id)
+    try:
+        data = await deps.fishing.bottles(press.user.id)
+    except ApiError as err:
+        await press.error(err.message)
+        return
+    bottle = next((b for b in data.bottles if str(b.id) == picked), None)
+    if bottle is None:
+        await press.error("편지를 찾지 못했어요.")
+        return
+    title = (
+        f"📤 내가 띄운 편지 #{bottle.id}"
+        if bottle.thrower_id == me
+        else f"📥 <@{bottle.thrower_id}>님의 편지 #{bottle.id}"
+    )
+    await press.private(notice(Card(title, bottle_text(bottle.message), ACCENT_FISHING)))
 
 
 @Router.route(APP, "aquarium")
@@ -377,7 +564,8 @@ async def on_expand(press: Press) -> None:
 
 @Router.route(APP, "more")
 async def on_more(press: Press) -> None:
-    await press.show_from(lambda: more(press.deps, press.user))
+    """옛 카드의 [더보기] 탭입니다. 지금은 허브가 그 자리입니다."""
+    await press.show_from(lambda: home(press.deps, press.user))
 
 
 @Router.route(APP, "spots")
