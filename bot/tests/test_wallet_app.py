@@ -42,12 +42,12 @@ def wallet_deps(**extra: object):
     return deps(**apis)
 
 
-async def test_home_shows_balance_recent_and_actions() -> None:
+async def test_home_shows_balance_and_actions() -> None:
     view = await wallet_app.home(wallet_deps(), user(1))  # type: ignore[arg-type]
 
     assert "### 💰 유저1의 지갑" in texts(view)
     assert "잔액 : **12,340톨**" in texts(view)
-    assert "최근 거래 +1,520톨 출석 · -500톨 동전 배팅" in texts(view)
+    assert "최근 거래" not in texts(view)
     labels = [label for label, _, _ in buttons(view)]
     assert labels == ["거래 내역", "가방", "출석하기", "송금", "출석 보상"]
 

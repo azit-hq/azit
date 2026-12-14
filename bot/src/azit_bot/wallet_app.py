@@ -32,7 +32,6 @@ from azit_bot.ui import (
 )
 
 APP = "wal"
-RECENT_COUNT = 3
 INVALID_AMOUNT_MESSAGE = "보낼 금액은 1 이상의 숫자로 적어 주세요. (예: 5000, 5,000)"
 PICK_RECIPIENT_MESSAGE = "받는 사람을 골라 주세요."
 SELF_TRANSFER_MESSAGE = "자기 자신에게는 보낼 수 없습니다."
@@ -59,15 +58,11 @@ type User = discord.User | discord.Member
 
 
 async def home(deps: Deps, user: User) -> discord.ui.LayoutView:
-    """지갑 허브입니다. 위는 잔액과 최근 거래, 아래는 이동 줄과 실행 줄입니다."""
-    wallet, recent = await asyncio.gather(
-        deps.api.wallet(user.id), deps.api.ledger(user.id, RECENT_COUNT)
-    )
+    """지갑 허브입니다. 위는 잔액, 아래는 이동 줄과 실행 줄입니다."""
+    wallet = await deps.api.wallet(user.id)
     await deps.currency.refresh(user.id)
     money = deps.money
     body = balance_line(money(wallet.balance))
-    if recent.entries:
-        body += "\n-# 최근 거래 " + " · ".join(_short_entry(e, money) for e in recent.entries)
     return Page(
         title=f"💰 {user.display_name}의 지갑",
         accent=ACCENT_WALLET,
@@ -378,10 +373,6 @@ def _walk(components: list[discord.Component]) -> list[discord.Component]:
         if accessory is not None:
             found.append(accessory)
     return found
-
-
-def _short_entry(entry: LedgerItem, money: Money) -> str:
-    return f"{_signed(entry.amount, money)} {REASON_LABELS[entry.reason]}"
 
 
 def _ledger_line(entry: LedgerItem, money: Money) -> str:
