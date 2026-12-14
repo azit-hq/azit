@@ -2,6 +2,7 @@ import json
 
 import httpx
 import pytest
+from fakes import texts
 from sale_status import sale_status
 
 from azit_bot.api import ApiError, AzitClient
@@ -26,7 +27,7 @@ from azit_bot.fishing_text import (
     format_enhancement,
     format_length,
     ranking_card,
-    reel_card,
+    reel_page,
     species_label,
 )
 from azit_bot.sale_text import format_bps
@@ -145,7 +146,7 @@ def test_species_label() -> None:
     assert species_label(species(name="장화", is_junk=True)) == "장화"
 
 
-def test_reel_card_for_misses() -> None:
+def test_reel_page_for_misses() -> None:
     early = Reel(
         sale=sale_status(), outcome="too_early", fish=None, bottle=None, duel_id=None, balance=None
     )
@@ -153,12 +154,12 @@ def test_reel_card_for_misses() -> None:
         sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id=None, balance=None
     )
 
-    early_card = reel_card(early, money, HEADER)
-    missed_card = reel_card(missed, money, HEADER)
+    early_page = reel_page(early, money)
+    missed_page = reel_page(missed, money)
 
-    assert "너무 일찍" in early_card.title
-    assert "도망갔다" in missed_card.title
-    assert early_card.accent == ACCENT_DANGER == missed_card.accent
+    assert "너무 일찍" in early_page.title
+    assert "도망갔다" in missed_page.title
+    assert early_page.accent == ACCENT_DANGER == missed_page.accent
 
 
 def caught(**overrides: object) -> CaughtFish:
@@ -179,122 +180,83 @@ def caught(**overrides: object) -> CaughtFish:
     return CaughtFish.model_validate(fields)
 
 
-def test_reel_card_for_catch() -> None:
-    reel = Reel(
-        sale=sale_status(), outcome="caught", fish=caught(), bottle=None, duel_id=None, balance=300
-    )
-
-    card = reel_card(reel, money, HEADER)
-
-    assert card.title == "🔵 잉어를 낚았다!"
-    assert card.accent == GRADE_ACCENTS["rare"]
-    assert card.body is not None
-    assert card.body.startswith("🔵 희귀 · 길이 12.34m · 가치 ")
-    # 설명은 물고기 정보 카드에만 둡니다.
-    assert "잉어 왕" not in card.body
-    assert "보너스 **+250톨**" in card.body
-    assert "서버 최고 기록" in card.body
-    assert "내 최고 기록" not in card.body
-    assert "잔액 : **300톨** (+250톨)" in card.body
-    assert card.header == HEADER
-    assert "넘게 팔아서" not in card.body
-    # 서버 신기록은 크게 씁니다.
-    assert card.large
+def reel_text(reel: Reel, **kwargs: object) -> str:
+    return texts(reel_page(reel, money, **kwargs).view())  # type: ignore[arg-type]
 
 
-def test_reel_card_warns_when_sale_is_diminished() -> None:
-    reel = Reel(
-        sale=sale_status(7000, 5_000),
-        outcome="caught",
-        fish=caught(value=1000, sale_value=500, sale_parts=[{"raw": 1000, "bps": 5_000}]),
-        bottle=None,
-        duel_id=None,
-        balance=None,
-    )
-
-    body = reel_card(reel, money, HEADER).body
-
-    assert body is not None
-    assert "가치 1,000톨" in body
-    assert "💰 지금 팔면 **500톨**" in body
-    assert "오늘 6,000톨 넘게 팔아서 50%만 받아요" in body
-    assert "<t:" in body
+def caught_reel(fish: CaughtFish | None = None, **overrides: object) -> Reel:
+    fields: dict[str, object] = {
+        "sale": sale_status(),
+        "outcome": "caught",
+        "fish": fish or caught(),
+        "bottle": None,
+        "duel_id": None,
+        "balance": None,
+    }
+    fields.update(overrides)
+    return Reel(**fields)  # type: ignore[arg-type]
 
 
-def test_reel_card_is_large_for_high_grades_and_announcements() -> None:
-    legendary = caught(species=species(grade="legendary"))
-    announced = caught(announce=True)
+def test_reel_page_for_catch() -> None:
+    page = reel_page(caught_reel(balance=300), money, round_text="3번째")
+    text = texts(page.view())
 
-    for fish in (legendary, announced):
-        reel = Reel(
-            sale=sale_status(), outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None
-        )
-        assert reel_card(reel, money, HEADER).large
+    assert page.title == "🔵 잉어를 낚았다!"
+    assert page.accent == GRADE_ACCENTS["rare"]
+    assert page.body == "**12.34m** · **50톨**\n-# 🔵 희귀 · 3번째"
+    assert "📖 처음 잡음 **+250톨**" in text
+    assert "🏆 서버 신기록" in text
+    assert "내 최고 기록" not in text
+    assert "> 강에 사는 물고기.\n> 잉어 왕이라는 소문이 있다." in text
+    assert "잔액 : **300톨** (+250톨)" in text
+    assert "지금 팔면" not in text
+    assert page.large
 
 
-def test_reel_card_for_junk_hides_grade() -> None:
+def test_reel_page_always_shows_description() -> None:
+    plain = caught(first_catch=False, personal_record=False, server_record=False)
+
+    assert "> 강에 사는 물고기." in reel_text(caught_reel(plain))
+
+
+def test_reel_page_for_junk_hides_grade() -> None:
     junk = caught(species=species(name="장화", grade="epic", is_junk=True, description=""))
-    reel = Reel(
-        sale=sale_status(), outcome="caught", fish=junk, bottle=None, duel_id=None, balance=None
-    )
 
-    card = reel_card(reel, money, HEADER)
+    page = reel_page(caught_reel(junk), money)
 
-    assert card.title == "🥾 장화를 낚았다!"
-    assert card.accent == ACCENT_MUTED
-    assert card.body is not None and "영웅" not in card.body
-    assert card.body.startswith("🥾 쓰레기 · ")
+    assert page.title == "🥾 장화를 낚았다!"
+    assert page.accent == ACCENT_MUTED
+    assert page.body is not None and "영웅" not in page.body
+    assert "-# 🥾 쓰레기" in page.body
 
 
-def test_reel_card_for_thief_shows_stolen_rice() -> None:
+def test_reel_page_for_thief_shows_stolen_rice() -> None:
     thief = species(name="성마이너스", grade="common", steals=True)
-    reel = Reel(
-        sale=sale_status(),
-        outcome="caught",
-        fish=caught(species=thief, value=0, stolen=300),
-        bottle=None,
-        duel_id=None,
-        balance=700,
-    )
+    reel = caught_reel(caught(species=thief, value=0, stolen=300), balance=700)
 
-    card = reel_card(reel, money, HEADER)
+    page = reel_page(reel, money)
+    text = texts(page.view())
 
-    assert card.accent == ACCENT_DANGER
-    assert card.body is not None
-    assert "지갑을 물고 도망갔다! **-300톨**" in card.body
-    assert "**가치**" not in card.body
-    assert "지금 팔면" not in card.body
-    assert "잔액 : **700톨** (-50톨)" in card.body
+    assert page.accent == ACCENT_DANGER
+    assert "지갑을 물고 도망갔다! **-300톨**" in text
+    assert "잔액 : **700톨** (-50톨)" in text
 
-    broke = Reel(
-        sale=sale_status(),
-        outcome="caught",
-        fish=caught(species=thief, value=0, stolen=0),
-        bottle=None,
-        duel_id=None,
-        balance=None,
-    )
-    body = reel_card(broke, money, HEADER).body
-    assert body is not None and "텅 비어" in body
+    broke = caught_reel(caught(species=thief, value=0, stolen=0))
+    assert "텅 비어" in reel_text(broke)
 
 
-def test_reel_card_quotes_bottle_letter() -> None:
+def test_reel_page_quotes_bottle_letter_unless_secret() -> None:
     bottle = Bottle(id=1, thrower_id="42", message="안녕\n잘 지내?", gift=100)
-    reel = Reel(
-        sale=sale_status(),
-        outcome="caught",
-        fish=caught(),
-        bottle=bottle,
-        duel_id=None,
-        balance=None,
-    )
+    reel = caught_reel(bottle=bottle)
 
-    card = reel_card(reel, money, HEADER)
+    text = reel_text(reel)
+    secret = reel_text(reel, bottle_secret=True)
 
-    assert card.body is not None
-    assert "<@42>님이 띄운 병 편지" in card.body
-    assert "> 안녕\n> 잘 지내?" in card.body
-    assert "**100톨**" in card.body
+    assert "<@42>님의 병 편지" in text
+    assert "> 안녕\n> 잘 지내?" in text
+    assert "🎁 병 속 선물 **+100톨**" in text
+    assert "안녕" not in secret
+    assert "나에게만 보이는 창" in secret
 
 
 @pytest.mark.parametrize(
@@ -411,14 +373,15 @@ def test_duel_progress_is_from_my_side() -> None:
     )
 
 
-def test_reel_card_appends_duel_line() -> None:
+def test_reel_page_appends_duel_line() -> None:
     missed = Reel(
         sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id="d1", balance=None
     )
 
-    card = reel_card(missed, money, HEADER, duel_line="⚔️ 점수")
+    text = reel_text(missed, duel_line="⚔️ 점수")
 
-    assert card.body == "너무 늦게 들었어요. 입질이 오면 바로 낚싯대를 드세요!\n\n⚔️ 점수"
+    assert "너무 늦게 들었어요." in text
+    assert "-# ⚔️ 점수" in text
 
 
 def test_dex_card_hides_undiscovered_species() -> None:
