@@ -1,9 +1,7 @@
-from datetime import UTC, datetime
-
-from sale_status import TIERS, sale_status
+from sale_status import TIERS
 
 from azit_bot.fishing_api import SalePart
-from azit_bot.sale_text import discount_reason, sale_gauge, tier_list
+from azit_bot.sale_text import discount_reason
 
 
 def money(amount: int) -> str:
@@ -24,19 +22,3 @@ def test_reason_splits_a_sale_across_tiers() -> None:
     reason = discount_reason(parts, 5_000, TIERS, money)
 
     assert reason == "판매 구간에 걸쳐 나눠 계산해요 (가치 1,000톨 100% + 500톨 50%)"
-
-
-def test_gauge_marks_current_tier_and_reset_time() -> None:
-    gauge = sale_gauge(sale_status(9_000, 5_000), money)
-
-    assert "📊 오늘 판매 **9,000톨** ▰▰▰▰▰▰▰▱▱▱ · 지금 **50%** 받는 중" in gauge
-    assert "~6,000톨 100% · **~12,000톨 50%** · 그 뒤 20%" in gauge
-    stamp = int(datetime(2026, 12, 12, 15, 0, tzinfo=UTC).timestamp())
-    assert f"<t:{stamp}:t>(<t:{stamp}:R>)에 초기화" in gauge
-
-
-def test_gauge_is_full_past_the_last_limit() -> None:
-    status = sale_status(30_000, 2_000)
-
-    assert "▰" * 10 in sale_gauge(status, money)
-    assert tier_list(status, money).endswith("**그 뒤 20%**")

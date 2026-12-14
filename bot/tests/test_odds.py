@@ -64,7 +64,7 @@ def test_odds_card_shows_everything() -> None:
     assert "강 · 낚싯대 +1 기준" in body
     assert "🔴 신화 **0.0259%**" in body
     assert "성공 80% · 비용 2,000톨 · 실패하면 단계 그대로" in body
-    assert "오늘 판 가치 6,000톨까지 100% · 12,000톨까지 50% · 그 뒤 20%" in body
+    assert "판매 체감" not in body
 
 
 def test_odds_card_without_data() -> None:

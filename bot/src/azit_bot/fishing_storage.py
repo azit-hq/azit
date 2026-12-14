@@ -16,10 +16,7 @@ from azit_bot.router import Deps, Key, Press, Router, button, select
 from azit_bot.sale_text import (
     Money,
     discount_reason,
-    format_bps,
     is_discounted,
-    reset_text,
-    sale_gauge,
 )
 from azit_bot.storage_text import arrange, group_line, group_stacks, page_count, page_of
 from azit_bot.ui import gauge, info_button, pager, row
@@ -81,7 +78,6 @@ async def storage(
     lines = [group_line(g, money) for g in page_of(groups, page)] or ["보관함이 비어 있습니다."]
     if note:
         lines.insert(0, f"{note}\n")
-    lines.append(f"\n{sale_gauge(data.sale, money)}")
     actions: list[discord.ui.Item] = [
         button(
             Key(APP, "sale", user.id, Rule().encode()),
@@ -178,7 +174,6 @@ def sale_screen(deps: Deps, user: User, rule: Rule, plan: SalePlan, balance: int
         "판매",
         tab=None,
         title="💰 판매",
-        footer=_merchant(plan, money),
         items=tuple(items),
         actions=(
             row(
@@ -212,19 +207,6 @@ def rule_select(owner: int, rule: Rule, money: Money) -> discord.ui.ActionRow:
             placeholder="판매 기준",
         )
     )
-
-
-def _merchant(plan: SalePlan, money: Money) -> str:
-    """오늘 정가로 팔 수 있는 남은 한도를 상인이 사 주는 한도처럼 보여 줍니다."""
-    status = plan.sale
-    full = next((t.up_to for t in status.tiers if t.up_to is not None), None)
-    if full is None:
-        return reset_text(status)
-    left = max(0, full - status.sold_today)
-    if left == 0:
-        rate = format_bps(status.current_bps)
-        return f"🧑‍🌾 오늘 정가 한도를 다 썼어요 · 지금 {rate} · {reset_text(status)}"
-    return f"🧑‍🌾 오늘 {money(left)}까지 정가로 사 줘요 · {reset_text(status)}"
 
 
 class RuleModal(discord.ui.Modal, title="💰 판매 기준"):

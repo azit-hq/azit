@@ -1,5 +1,5 @@
 from azit_bot.api import CheckinOdds, GameOdds
-from azit_bot.fishing_api import FishingOdds, SaleTierInfo
+from azit_bot.fishing_api import FishingOdds
 from azit_bot.fishing_text import GRADE_EMOJIS, GRADE_LABELS, Money
 from azit_bot.sale_text import format_bps
 from azit_bot.ui import ACCENT_INFO, Card
@@ -26,7 +26,7 @@ def checkin_odds_line(checkin: CheckinOdds, money: Money) -> str:
 
 
 def fishing_odds_body(odds: FishingOdds, money: Money) -> str:
-    """등급 확률, 강화, 판매 체감 안내 본문입니다."""
+    """등급 확률과 강화 안내 본문입니다."""
     grades = "\n".join(
         f"{GRADE_EMOJIS[g.grade]} {GRADE_LABELS[g.grade]} **{format_ppm(g.ppm)}**"
         for g in odds.grades
@@ -48,7 +48,6 @@ def fishing_odds_body(odds: FishingOdds, money: Money) -> str:
             f"성공 {format_bps(enhance.success_bps)} · 비용 {money(enhance.cost)} · "
             f"실패하면 {failure}"
         )
-    parts.append(f"**💰 하루 판매 체감**\n{sale_tiers_text(odds.sale_tiers, money)}")
     return "\n\n".join(parts)
 
 
@@ -84,14 +83,3 @@ def odds_card(game: GameOdds | None, fishing: FishingOdds | None, money: Money) 
         parts.append(fishing_odds_body(fishing, money))
     body = "\n\n".join(parts) or "지금은 확률 정보를 불러올 수 없습니다."
     return Card("🎲 확률 정보", body, ACCENT_INFO, "운영 설정에서 바로 읽은 값입니다")
-
-
-def sale_tiers_text(tiers: list[SaleTierInfo], money: Money) -> str:
-    """(예: 오늘 판 가치 6,000톨까지 100% · 12,000톨까지 50% · 그 뒤 20%)"""
-    parts = [
-        f"그 뒤 {format_bps(t.bps)}"
-        if t.up_to is None
-        else f"{money(t.up_to)}까지 {format_bps(t.bps)}"
-        for t in tiers
-    ]
-    return "오늘 판 가치 " + " · ".join(parts)
