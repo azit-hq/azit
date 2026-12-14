@@ -25,7 +25,6 @@ from azit_bot.ui import (
     back_button,
     balance_line,
     info_button,
-    item_line,
     notice,
     object_particle,
     row,
@@ -51,6 +50,8 @@ REASON_LABELS = {
     "duel_payout": "대결 정산",
     "fish_theft": "물고기에게 뺏김",
 }
+
+LEDGER_PAGE_SIZE = 5
 
 log = logging.getLogger(__name__)
 
@@ -94,7 +95,7 @@ async def home(deps: Deps, user: User) -> discord.ui.LayoutView:
 
 async def ledger(deps: Deps, user: User, before: int | None = None) -> discord.ui.LayoutView:
     """거래 내역 한 쪽입니다. 쪽 위치는 버튼에 들어 있어서 하루 뒤에도 넘길 수 있습니다."""
-    page = await deps.api.ledger(user.id, before=before)
+    page = await deps.api.ledger(user.id, LEDGER_PAGE_SIZE, before=before)
     await deps.currency.refresh(user.id)
     return ledger_page(deps, user, page, first=before is None).view()
 
@@ -377,10 +378,7 @@ def _walk(components: list[discord.Component]) -> list[discord.Component]:
 
 def _ledger_line(entry: LedgerItem, money: Money) -> str:
     stamp = int(entry.created_at.timestamp())
-    return item_line(
-        f"{_signed(entry.amount, money)} {REASON_LABELS[entry.reason]}",
-        f"<t:{stamp}:f> · 잔액 {money(entry.balance_after)}",
-    )
+    return f"**{_signed(entry.amount, money)} {REASON_LABELS[entry.reason]}** · <t:{stamp}:d>"
 
 
 def _signed(amount: int, money: Money) -> str:
