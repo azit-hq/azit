@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import discord
 
@@ -19,7 +19,7 @@ from azit_bot.fishing_text import (
     fish_emoji,
     fish_name,
     format_length,
-    reel_card,
+    reel_page,
     stack_emoji,
 )
 from azit_bot.odds_text import fishing_odds_body
@@ -264,7 +264,13 @@ def result_view(
 ) -> discord.ui.LayoutView:
     """챔질 결과입니다. 띠 색이 등급 색이고 [다시 던지기]가 같은 자리에 있습니다."""
     duel_line = None if duel is None else duel_progress(duel, user.id, deps.money)
-    card = reel_card(reel, deps.money, "", duel_line=duel_line, bottle_secret=True)
+    page = reel_page(
+        reel,
+        deps.money,
+        round_text=round_label(round_no),
+        duel_line=duel_line,
+        bottle_secret=True,
+    )
     buttons: list[discord.ui.Item] = [
         button(
             cast_key(user.id, spot, round_no + 1),
@@ -286,14 +292,7 @@ def result_view(
             if not fish.species.is_junk:
                 buttons.append(button(keep, "수족관에", emoji="🐠"))
     buttons.append(back_button(Key(APP, "home", user.id, spot or "")))
-    return Page(
-        title=card.title,
-        accent=card.accent,
-        body=card.body,
-        footer=round_label(round_no),
-        actions=(row(*buttons),),
-        large=card.large,
-    ).view()
+    return replace(page, actions=(row(*buttons),)).view()
 
 
 def last_line(reel: Reel, money: Callable[[int], str]) -> str | None:

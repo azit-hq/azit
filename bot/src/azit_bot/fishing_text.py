@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import discord
 
 from azit_bot.fishing_api import (
@@ -12,12 +10,7 @@ from azit_bot.fishing_api import (
     Reel,
     Species,
 )
-from azit_bot.sale_text import (
-    Money,
-    discount_reason,
-    is_discounted,
-    reset_text,
-)
+from azit_bot.sale_text import Money
 from azit_bot.ui import (
     ACCENT_DANGER,
     ACCENT_GOLD,
@@ -25,6 +18,7 @@ from azit_bot.ui import (
     ACCENT_MUTED,
     ACCENT_WATER,
     Card,
+    Page,
     balance_line,
     object_particle,
 )
@@ -92,67 +86,61 @@ def species_label(species: Species) -> str:
     return f"{species.name}{variant} [{GRADE_LABELS[species.grade]}]"
 
 
-def reel_card(
+def reel_page(
     reel: Reel,
     money: Money,
-    header: str,
-    thumbnail: str | None = None,
-    duel_line: str | None = None,
     *,
+    round_text: str = "",
+    duel_line: str | None = None,
     bottle_secret: bool = False,
-) -> Card:
-    """챔질 결과 카드를 만듭니다. `header`는 누구 낚시인지 보여 주는 맨 윗줄입니다.
+) -> Page:
+    """챔질 결과 카드입니다. 크기는 제목 · 굵은 핵심 · 작은 부가 세 단계만 씁니다.
 
-    `bottle_secret`이면 병 편지 내용을 빼고, 건진 사람에게 따로 보여 줍니다.
+    위에서부터 제목, 핵심 한 줄, 부가 줄, 소식 한 줄과 물고기 설명, 구분선, 잔액 줄입니다.
+    `bottle_secret`이면 병 편지 내용을 빼고 건진 사람에게 따로 보여 줍니다.
     """
     if reel.outcome == "too_early":
-        card = Card(
+        return _plain_result(
+            reel,
+            money,
             "💨 너무 일찍 들었다...",
             "찌가 움직이기도 전에 들어서 물고기가 달아났어요.",
-            ACCENT_DANGER,
-            header=header,
-            thumbnail=thumbnail,
+            round_text,
+            duel_line,
         )
-    elif reel.outcome == "missed" or reel.fish is None:
-        card = Card(
+    if reel.outcome == "missed" or reel.fish is None:
+        return _plain_result(
+            reel,
+            money,
             "💨 물고기가 도망갔다...",
             "너무 늦게 들었어요. 입질이 오면 바로 낚싯대를 드세요!",
-            ACCENT_DANGER,
-            header=header,
-            thumbnail=thumbnail,
+            round_text,
+            duel_line,
+        )
+    fish = reel.fish
+    species = fish.species
+    if species.steals:
+        accent = ACCENT_DANGER
+        headline = (
+            f"지갑을 물고 도망갔다! **-{money(fish.stolen)}**"
+            if fish.stolen > 0
+            else "지갑을 물고 도망가려 했지만 지갑이 텅 비어 있었어요."
         )
     else:
-        card = catch_card(reel, reel.fish, money, header, thumbnail, bottle_secret=bottle_secret)
-    if duel_line is not None:
-        card = replace(card, body=f"{card.body}\n\n{duel_line}")
-    return card
-
-
-def catch_card(
-    reel: Reel,
-    fish: CaughtFish,
-    money: Money,
-    header: str,
-    thumbnail: str | None,
-    *,
-    bottle_secret: bool = False,
-) -> Card:
-    """잡은 물고기 카드입니다. 띠 색이 등급 색이고, 공지할 만한 결과는 제목을 크게 씁니다."""
-    junk = fish.species.is_junk
-    if fish.species.steals:
-        accent = ACCENT_DANGER
-    elif junk:
-        accent = ACCENT_MUTED
-    else:
-        accent = GRADE_ACCENTS[fish.species.grade]
-    return Card(
-        f"{fish_emoji(fish)} {object_particle(fish_name(fish))} 낚았다!",
-        catch_body(reel, fish, money, bottle_secret=bottle_secret),
-        accent,
-        None,
+        accent = ACCENT_MUTED if species.is_junk else GRADE_ACCENTS[species.grade]
+        headline = f"**{format_length(fish.length)}** · **{money(fish.value)}**"
+    small = " · ".join(part for part in (grade_tag(species), round_text) if part)
+    extra = [
+        discord.ui.TextDisplay(text)
+        for text in (_news_line(reel, fish, money, bottle_secret), _quote(species.description))
+        if text
+    ]
+    return Page(
+        title=f"{fish_emoji(fish)} {object_particle(fish_name(fish))} 낚았다!",
+        accent=accent,
+        body=f"{headline}\n-# {small}",
+        items=(*extra, *_balance_block(reel, money, duel_line)),
         large=fish.server_record,
-        header=header,
-        thumbnail=thumbnail,
     )
 
 
@@ -163,43 +151,6 @@ def catch_delta(reel: Reel) -> int:
         return 0
     gift = reel.bottle.gift if reel.bottle is not None else 0
     return fish.first_catch_bonus + fish.todays_fish_bonus + gift - fish.stolen
-
-
-def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: bool = False) -> str:
-    """등급·길이·가치 한 줄, 기록·보너스 소식, 잔액 줄 순입니다. 설명은 물고기 정보 카드에만."""
-    stats = [grade_tag(fish.species), f"길이 {format_length(fish.length)}"]
-    if not fish.species.steals:
-        stats.append(f"가치 {money(fish.value)}")
-    lines = [" · ".join(stats)]
-    if fish.server_record:
-        lines.append("🏆 **서버 최고 기록!**")
-    elif fish.personal_record:
-        lines.append("📏 내 최고 기록!")
-    if fish.species.steals:
-        if fish.stolen > 0:
-            lines.append(f"💸 지갑을 물고 도망갔다! **-{money(fish.stolen)}**")
-        else:
-            lines.append("💸 지갑을 물고 도망가려 했지만 지갑이 텅 비어 있었어요.")
-    if fish.first_catch:
-        lines.append(f"📖 처음 잡은 물고기! 보너스 **+{money(fish.first_catch_bonus)}**")
-    if fish.todays_fish_bonus > 0:
-        lines.append(f"🌟 오늘의 물고기! 보너스 **+{money(fish.todays_fish_bonus)}**")
-    if reel.bottle is not None:
-        bottle = reel.bottle
-        lines.append(f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지를 건졌어요.")
-        if bottle_secret:
-            lines.append("-# 편지 내용은 건진 사람에게만 보여요.")
-        else:
-            lines.append(bottle_text(bottle.message))
-        if bottle.gift > 0:
-            lines.append(f"🎁 병 안에 **{money(bottle.gift)}**이 들어 있었어요.")
-    if not fish.species.steals and fish.value > 0 and is_discounted(fish.sale_parts):
-        sale = reel.sale
-        reason = discount_reason(fish.sale_parts, sale.sold_today, sale.tiers, money)
-        lines.append(f"💰 지금 팔면 **{money(fish.sale_value)}** ({reason}, {reset_text(sale)})")
-    if reel.balance is not None:
-        lines.append(balance_line(money(reel.balance), catch_delta(reel), money))
-    return "\n".join(lines)
 
 
 def bottle_text(message: str) -> str:
@@ -370,6 +321,61 @@ def grade_tag(species: Species) -> str:
     if species.is_junk:
         return f"{JUNK_EMOJI} 쓰레기"
     return f"{GRADE_EMOJIS[species.grade]} {GRADE_LABELS[species.grade]}"
+
+
+def _plain_result(
+    reel: Reel, money: Money, title: str, body: str, round_text: str, duel_line: str | None
+) -> Page:
+    small = f"\n-# {round_text}" if round_text else ""
+    return Page(
+        title=title,
+        accent=ACCENT_DANGER,
+        body=f"{body}{small}",
+        items=_balance_block(reel, money, duel_line),
+    )
+
+
+def _news_line(reel: Reel, fish: CaughtFish, money: Money, bottle_secret: bool) -> str:
+    """기록·보너스·병 편지를 한 줄에 모읍니다. 보너스는 금액까지 적습니다."""
+    news: list[str] = []
+    if fish.server_record:
+        news.append("🏆 서버 신기록")
+    elif fish.personal_record:
+        news.append("📏 내 최고 기록")
+    if fish.first_catch:
+        news.append(f"📖 처음 잡음 **+{money(fish.first_catch_bonus)}**")
+    if fish.todays_fish_bonus > 0:
+        news.append(f"🌟 오늘의 물고기 **+{money(fish.todays_fish_bonus)}**")
+    bottle = reel.bottle
+    if bottle is not None:
+        news.append(f"🍾 <@{bottle.thrower_id}>님의 병 편지")
+        if bottle.gift > 0:
+            news.append(f"🎁 병 속 선물 **+{money(bottle.gift)}**")
+    line = " · ".join(news)
+    if bottle is not None and not bottle_secret:
+        line += f"\n{bottle_text(bottle.message)}"
+    elif bottle is not None:
+        line += "\n-# 편지 내용은 나에게만 보이는 창으로 보내요."
+    return line
+
+
+def _quote(description: str) -> str:
+    """물고기 설명은 인용으로 항상 보여 줍니다."""
+    return "\n".join(f"> {line}" for line in description.splitlines() if line.strip())
+
+
+def _balance_block(reel: Reel, money: Money, duel_line: str | None) -> tuple[discord.ui.Item, ...]:
+    """구분선과 잔액 줄, 대결 점수 줄입니다."""
+    if reel.balance is None and duel_line is None:
+        return ()
+    block: list[discord.ui.Item] = [discord.ui.Separator(spacing=discord.SeparatorSpacing.small)]
+    if reel.balance is not None:
+        block.append(
+            discord.ui.TextDisplay(balance_line(money(reel.balance), catch_delta(reel), money))
+        )
+    if duel_line is not None:
+        block.append(discord.ui.TextDisplay(f"-# {duel_line}"))
+    return tuple(block)
 
 
 def _hundredths(value: int, unit: str) -> str:

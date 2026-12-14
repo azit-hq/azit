@@ -78,7 +78,7 @@ todays_fish_bonus = 1500
 
 # 하루 판매액 체감 구간 경계(오름차순)와 구간별 배수(경계 수 + 1개)
 sale_tier_limits = [6000, 12000]
-sale_tier_bps = [10000, 5000, 2000]
+sale_tier_bps = [10000, 10000, 10000]
 
 # 낚싯대 강화
 enhance_base_cost = 2000
