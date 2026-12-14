@@ -72,7 +72,7 @@ grace_ms = 5000
 # 등급별 평균 가치 (첫 발견 보너스 계산용, 등급 순서는 grade_weights와 같음)
 grade_values = [75, 180, 600, 1800, 22500, 75000]
 # 첫 발견 보너스 = 등급 평균 가치 × 이 값
-first_catch_multiplier = 5
+first_catch_multiplier = 1
 # 오늘의 물고기를 그날 처음 잡으면 주는 보너스
 todays_fish_bonus = 1500
 
