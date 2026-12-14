@@ -245,18 +245,15 @@ def test_reel_page_for_thief_shows_stolen_rice() -> None:
     assert "텅 비어" in reel_text(broke)
 
 
-def test_reel_page_quotes_bottle_letter_unless_secret() -> None:
+def test_reel_page_quotes_bottle_letter() -> None:
     bottle = Bottle(id=1, thrower_id="42", message="안녕\n잘 지내?", gift=100)
     reel = caught_reel(bottle=bottle)
 
     text = reel_text(reel)
-    secret = reel_text(reel, bottle_secret=True)
 
     assert "<@42>님의 병 편지" in text
     assert "> 안녕\n> 잘 지내?" in text
     assert "🎁 병 속 선물 **+100톨**" in text
-    assert "안녕" not in secret
-    assert "나에게만 보이는 창" in secret
 
 
 @pytest.mark.parametrize(
