@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import deque
 
 import discord
 
@@ -27,9 +28,12 @@ ALL_IN_WORDS = frozenset({"올인", "모두", "전부", "all", "ㅇㅇ", "ㅁㄷ
 HALF_WORDS = frozenset({"절반", "반", "half"})
 INVALID_BET_MESSAGE = "금액은 `1000`, `30%`, `절반`, `올인` 중 하나로 입력해 주세요."
 DEFAULT_BET = "p10"
+RECENT_LIMIT = 5
 SIDES: dict[Side, tuple[str, str]] = {"heads": ("앞면", "🌕"), "tails": ("뒷면", "🌑")}
 
 type User = discord.User | discord.Member
+
+RECENT: dict[int, deque[str]] = {}
 
 
 async def board(
@@ -56,6 +60,12 @@ async def board(
         title, body = result_text(result, money)
         accent = ACCENT_OK if result.won else ACCENT_BAD
         balance_text = balance_line(money(balance), result.net, money)
+    if result is not None:
+        RECENT.setdefault(user.id, deque(maxlen=RECENT_LIMIT)).append("🟢" if result.won else "🔴")
+    recent = RECENT.get(user.id, ())
+    footer = f"다음 판 걸 금액 {bet_label(bet, money)}"
+    if recent:
+        footer += f" · 최근 {len(recent)}판 {''.join(recent)}"
     sides = [
         button(
             Key(APP, "flip", user.id, f"{side}.{bet}.{nonce}"),
@@ -70,7 +80,7 @@ async def board(
         title=title,
         accent=accent,
         body=f"{body}\n{balance_text}",
-        footer=f"다음 판 걸 금액 {bet_label(bet, money)}",
+        footer=footer,
         actions=(
             row(*sides, info_button(APP, user.id, "odds", "배당")),
             bet_row(user.id, bet),

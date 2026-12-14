@@ -57,6 +57,16 @@ async def test_flip_uses_the_card_nonce_as_key_and_keeps_the_board() -> None:
     assert ("앞면 1,100톨", "az1:coin:flip:1:heads.p10.99", False) in buttons(view)
 
 
+async def test_recent_results_show_in_the_footer() -> None:
+    coin_app.RECENT.clear()
+    d = coin_deps(coinflip=AsyncMock(return_value=won()))
+
+    for nonce in "123456":
+        view = await coin_app.flip(d, user(1), "heads", "p10", "k", nonce)  # type: ignore[arg-type]
+
+    assert "최근 5판 🟢🟢🟢🟢🟢" in texts(view)
+
+
 async def test_lost_flip_shows_share() -> None:
     result = CoinflipResult(
         choice="heads", outcome="tails", won=False, bet=1000, net=-500, loss_divisor=2, balance=9500
