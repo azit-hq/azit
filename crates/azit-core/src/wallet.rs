@@ -51,6 +51,17 @@ pub struct TransferEntries {
     pub to: LedgerEntry,
 }
 
+/// 관리자 조정이 거부된 이유
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdjustError {
+    /// 조정액이 0인 경우
+    ZeroAmount,
+    /// 회수액이 잔액보다 많은 경우
+    InsufficientFunds,
+    /// 조정 후 잔액이 최대 한도를 넘는 경우
+    BalanceOverflow,
+}
+
 pub fn transfer(
     req: &Transfer,
     from_balance: i64,
@@ -95,6 +106,25 @@ pub fn transfer(
             balance_after: to_after,
             reason: LedgerReason::Transfer,
         },
+    })
+}
+
+/// 관리자가 잔액을 늘리거나(양수) 줄이는(음수) 거래 내역 항목을 만듭니다.
+pub fn adjust(user: UserId, amount: i64, balance: i64) -> Result<LedgerEntry, AdjustError> {
+    if amount == 0 {
+        return Err(AdjustError::ZeroAmount);
+    }
+    let balance_after = balance
+        .checked_add(amount)
+        .ok_or(AdjustError::BalanceOverflow)?;
+    if balance_after < 0 {
+        return Err(AdjustError::InsufficientFunds);
+    }
+    Ok(LedgerEntry {
+        user_id: user,
+        amount,
+        balance_after,
+        reason: LedgerReason::AdminAdjust,
     })
 }
 
@@ -207,5 +237,32 @@ mod tests {
                 Err(TransferError::InvalidLimits)
             );
         }
+    }
+
+    #[test]
+    fn adjust_grants_and_revokes() {
+        let grant = adjust(ALICE, 50, 100).unwrap();
+        assert_eq!((grant.amount, grant.balance_after), (50, 150));
+        assert_eq!(grant.reason, LedgerReason::AdminAdjust);
+
+        let revoke = adjust(ALICE, -100, 100).unwrap();
+        assert_eq!((revoke.amount, revoke.balance_after), (-100, 0));
+    }
+
+    #[test]
+    fn adjust_rejects_zero_overdraw_and_overflow() {
+        assert_eq!(adjust(ALICE, 0, 100), Err(AdjustError::ZeroAmount));
+        assert_eq!(
+            adjust(ALICE, -101, 100),
+            Err(AdjustError::InsufficientFunds)
+        );
+        assert_eq!(
+            adjust(ALICE, 1, i64::MAX),
+            Err(AdjustError::BalanceOverflow)
+        );
+        assert_eq!(
+            adjust(ALICE, i64::MIN, 0),
+            Err(AdjustError::InsufficientFunds)
+        );
     }
 }

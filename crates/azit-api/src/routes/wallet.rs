@@ -74,6 +74,7 @@ pub enum Reason {
     DuelStake,
     DuelPayout,
     FishTheft,
+    AdminAdjust,
 }
 
 /// 출석 응답
@@ -284,6 +285,7 @@ fn ledger_item(record: &LedgerRecord) -> LedgerItem {
             LedgerReason::DuelStake => Reason::DuelStake,
             LedgerReason::DuelPayout => Reason::DuelPayout,
             LedgerReason::FishTheft => Reason::FishTheft,
+            LedgerReason::AdminAdjust => Reason::AdminAdjust,
         },
         ref_id: record.ref_id,
         created_at: record.created_at,

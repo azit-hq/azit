@@ -22,6 +22,8 @@ pub enum LedgerReason {
     DuelPayout,
     /// 쌀을 뺏어 가는 물고기에게 뺏긴 쌀
     FishTheft,
+    /// 관리자가 직접 지급·회수한 쌀
+    AdminAdjust,
 }
 
 /// 거래 내역 한 줄

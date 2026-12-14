@@ -28,6 +28,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("ledger.default_limit", "20"),
     ("ledger.max_limit", "100"),
     ("idempotency.retention_hours", "24"),
+    ("admin.user_ids", ""),
     ("fishing.grade_weights", "62825,30000,5000,2000,100,25"),
     ("fishing.rod_rare_bonus_bps", "500"),
     ("fishing.variant_bps", "100"),

@@ -50,6 +50,7 @@ REASON_LABELS = {
     "duel_stake": "대결 판돈",
     "duel_payout": "대결 정산",
     "fish_theft": "물고기에게 뺏김",
+    "admin_adjust": "관리자 조정",
 }
 
 log = logging.getLogger(__name__)

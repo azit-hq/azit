@@ -48,3 +48,19 @@ async def test_connection_failure_becomes_friendly_error() -> None:
     with pytest.raises(ApiError) as err:
         await client(handler).wallet(USER)
     assert err.value.message == UNAVAILABLE_MESSAGE
+
+
+async def test_adjust_sends_signed_amount_as_admin() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"user_id": "42", "amount": -30, "balance": 70})
+
+    result = await client(handler).adjust(USER, "interaction-1", 42, -30)
+
+    request = seen[0]
+    assert request.url.path == "/v1/admin/wallet/adjust"
+    assert request.headers["X-Azit-Act-As"] == str(USER)
+    assert json.loads(request.content) == {"user_id": "42", "amount": -30}
+    assert result.balance == 70

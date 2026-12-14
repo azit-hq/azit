@@ -10,7 +10,7 @@ use azit_core::coinflip::CoinflipError;
 use azit_core::fishing_social::BottleError;
 use azit_core::game::{BetError, SettleError};
 use azit_core::settings::SettingsError;
-use azit_core::wallet::TransferError;
+use azit_core::wallet::{AdjustError, TransferError};
 use azit_db::fishing::FishError;
 use azit_db::wallet::WalletError;
 
@@ -62,6 +62,11 @@ impl ApiError {
         StatusCode::UNPROCESSABLE_ENTITY,
         "IDEMPOTENCY_KEY_REUSED",
         "같은 Idempotency-Key로 다른 요청을 보냈습니다.",
+    );
+    pub const FORBIDDEN: Self = Self::new(
+        StatusCode::FORBIDDEN,
+        "FORBIDDEN",
+        "관리자만 쓸 수 있는 기능입니다.",
     );
     pub const INTERNAL: Self = Self::new(
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -133,6 +138,25 @@ impl From<TransferError> for ApiError {
                 "BALANCE_OVERFLOW",
                 "받는 쪽 잔액이 최대 한도를 넘습니다.",
             ),
+        }
+    }
+}
+
+impl From<AdjustError> for ApiError {
+    fn from(err: AdjustError) -> Self {
+        let status = StatusCode::UNPROCESSABLE_ENTITY;
+        match err {
+            AdjustError::ZeroAmount => {
+                Self::new(status, "INVALID_AMOUNT", "금액은 0이 아니어야 합니다.")
+            }
+            AdjustError::InsufficientFunds => Self::new(
+                status,
+                "INSUFFICIENT_FUNDS",
+                "회수할 금액이 잔액보다 많습니다.",
+            ),
+            AdjustError::BalanceOverflow => {
+                Self::new(status, "BALANCE_OVERFLOW", "잔액이 최대 한도를 넘습니다.")
+            }
         }
     }
 }

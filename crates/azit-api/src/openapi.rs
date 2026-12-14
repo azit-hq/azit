@@ -2,7 +2,7 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
 use crate::error::{ErrorBody, ErrorDetail};
-use crate::routes::{fishing, fishing_social, game, inventory, platform, wallet};
+use crate::routes::{admin, fishing, fishing_social, game, inventory, platform, wallet};
 
 /// internal API의 OpenAPI 문서
 #[derive(OpenApi)]
@@ -13,6 +13,7 @@ use crate::routes::{fishing, fishing_social, game, inventory, platform, wallet};
         wallet::get_ledger,
         wallet::checkin,
         wallet::transfer,
+        admin::adjust,
         game::coinflip,
         inventory::get_items,
         inventory::get_inventory,
@@ -49,6 +50,7 @@ use crate::routes::{fishing, fishing_social, game, inventory, platform, wallet};
     modifiers(&ServiceKey),
     tags(
         (name = "wallet", description = "지갑"),
+        (name = "admin", description = "관리자"),
         (name = "game", description = "게임"),
         (name = "inventory", description = "인벤토리"),
         (name = "fishing", description = "낚시"),
