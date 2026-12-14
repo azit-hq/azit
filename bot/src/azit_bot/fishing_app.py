@@ -13,15 +13,12 @@ from azit_bot.api import ApiError
 from azit_bot.fishing_api import Cast, Duel, Reel
 from azit_bot.fishing_duel import update_board
 from azit_bot.fishing_text import (
-    GRADE_ACCENTS,
-    GRADE_LABELS,
     bottle_text,
     duel_card,
     duel_progress,
     fish_emoji,
     fish_name,
     format_length,
-    is_notable,
     reel_card,
     stack_emoji,
 )
@@ -307,25 +304,6 @@ def last_line(reel: Reel, money: Callable[[int], str]) -> str | None:
     return f"{fish_emoji(fish)} {fish_name(fish)} {format_length(fish.length)}"
 
 
-def announce_text(reel: Reel, user_id: int) -> str | None:
-    """채널에 따로 알릴 소식 한 줄입니다. 알릴 게 없으면 None입니다."""
-    fish = reel.fish
-    if not is_notable(reel) or fish is None:
-        return None
-    news: list[str] = []
-    if fish.announce and not fish.species.is_junk:
-        news.append(f"{GRADE_LABELS[fish.species.grade]} 등급")
-    if fish.server_record:
-        news.append("서버 신기록!")
-    if reel.bottle is not None:
-        news.append("병 편지를 건짐")
-    if fish.stolen > 0:
-        news.append("지갑을 뺏김!")
-    detail = " · ".join(news)
-    text = f"{fish_emoji(fish)} <@{user_id}> **{fish_name(fish)} {format_length(fish.length)}**"
-    return f"{text} · {detail}" if detail else text
-
-
 async def start_cast(
     deps: Deps,
     interaction: discord.Interaction,
@@ -469,21 +447,10 @@ async def on_reel(press: Press) -> None:
 
 
 async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
-    """채널 알림, 병 편지 내용, 대결 결과를 따로 보냅니다."""
+    """병 편지 내용(건진 사람에게만)과 대결 결과를 따로 보냅니다."""
     followup = press.interaction.followup
     deps = press.deps
     try:
-        text = announce_text(reel, press.user.id)
-        if text is not None:
-            fish = reel.fish
-            accent = (
-                GRADE_ACCENTS[fish.species.grade]
-                if fish is not None and not fish.species.is_junk
-                else ACCENT_FISHING
-            )
-            await followup.send(
-                view=notice(Card("🎉 낚시 소식", text, accent)), allowed_mentions=NO_MENTIONS
-            )
         if reel.bottle is not None:
             bottle = reel.bottle
             body = bottle_text(bottle.message)

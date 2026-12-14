@@ -433,3 +433,15 @@ async def test_thief_info_shows_stolen_rice_as_negative() -> None:
     view = await fishing_more.fish_info(d, interaction().user, 2)  # type: ignore[arg-type]
 
     assert "**뺏어 가는 쌀** -10톨 ~ -80톨" in texts(view)
+
+
+async def test_big_catch_posts_nothing_extra_to_the_channel() -> None:
+    big = reel()
+    big.fish.announce = True  # type: ignore[union-attr]
+    big.fish.server_record = True  # type: ignore[union-attr]
+    d = fishing_deps(f_reel=AsyncMock(return_value=big))
+    r = press(Key("fish", "reel", 1, "c1..1"), d)
+
+    await Router.handlers[("fish", "reel")](r)
+
+    r.interaction.followup.send.assert_not_awaited()

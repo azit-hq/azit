@@ -150,7 +150,7 @@ def catch_card(
         catch_body(reel, fish, money, bottle_secret=bottle_secret),
         accent,
         None,
-        large=fish.announce or fish.server_record,
+        large=fish.server_record,
         header=header,
         thumbnail=thumbnail,
     )
@@ -163,16 +163,6 @@ def catch_delta(reel: Reel) -> int:
         return 0
     gift = reel.bottle.gift if reel.bottle is not None else 0
     return fish.first_catch_bonus + fish.todays_fish_bonus + gift - fish.stolen
-
-
-def is_notable(reel: Reel) -> bool:
-    """채널에 따로 알릴 결과인지 봅니다. 등급 기준은 서버 설정(공지 최소 등급)을 따릅니다."""
-    fish = reel.fish
-    if reel.outcome != "caught" or fish is None:
-        return False
-    if reel.bottle is not None or reel.duel_id is not None:
-        return True
-    return fish.announce or fish.server_record or fish.stolen > 0
 
 
 def catch_body(reel: Reel, fish: CaughtFish, money: Money, *, bottle_secret: bool = False) -> str:
