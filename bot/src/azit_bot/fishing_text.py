@@ -92,12 +92,10 @@ def reel_page(
     *,
     round_text: str = "",
     duel_line: str | None = None,
-    bottle_secret: bool = False,
 ) -> Page:
     """챔질 결과 카드입니다. 크기는 제목 · 굵은 핵심 · 작은 부가 세 단계만 씁니다.
 
     위에서부터 제목, 핵심 한 줄, 부가 줄, 소식 한 줄과 물고기 설명, 구분선, 잔액 줄입니다.
-    `bottle_secret`이면 병 편지 내용을 빼고 건진 사람에게 따로 보여 줍니다.
     """
     if reel.outcome == "too_early":
         return _plain_result(
@@ -132,7 +130,7 @@ def reel_page(
     small = " · ".join(part for part in (grade_tag(species), round_text) if part)
     extra = [
         discord.ui.TextDisplay(text)
-        for text in (_news_line(reel, fish, money, bottle_secret), _quote(species.description))
+        for text in (_news_line(reel, fish, money), _quote(species.description))
         if text
     ]
     return Page(
@@ -335,7 +333,7 @@ def _plain_result(
     )
 
 
-def _news_line(reel: Reel, fish: CaughtFish, money: Money, bottle_secret: bool) -> str:
+def _news_line(reel: Reel, fish: CaughtFish, money: Money) -> str:
     """기록·보너스·병 편지를 한 줄에 모읍니다. 보너스는 금액까지 적습니다."""
     news: list[str] = []
     if fish.server_record:
@@ -352,10 +350,8 @@ def _news_line(reel: Reel, fish: CaughtFish, money: Money, bottle_secret: bool) 
         if bottle.gift > 0:
             news.append(f"🎁 병 속 선물 **+{money(bottle.gift)}**")
     line = " · ".join(news)
-    if bottle is not None and not bottle_secret:
+    if bottle is not None:
         line += f"\n{bottle_text(bottle.message)}"
-    elif bottle is not None:
-        line += "\n-# 편지 내용은 나에게만 보이는 창으로 보내요."
     return line
 
 

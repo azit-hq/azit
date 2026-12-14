@@ -13,7 +13,6 @@ from azit_bot.api import ApiError
 from azit_bot.fishing_api import Cast, Duel, Reel
 from azit_bot.fishing_duel import update_board
 from azit_bot.fishing_text import (
-    bottle_text,
     duel_card,
     duel_progress,
     fish_emoji,
@@ -269,7 +268,6 @@ def result_view(
         deps.money,
         round_text=round_label(round_no),
         duel_line=duel_line,
-        bottle_secret=True,
     )
     buttons: list[discord.ui.Item] = [
         button(
@@ -446,19 +444,10 @@ async def on_reel(press: Press) -> None:
 
 
 async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
-    """병 편지 내용(건진 사람에게만)과 대결 결과를 따로 보냅니다."""
+    """대결 결과를 따로 보냅니다."""
     followup = press.interaction.followup
     deps = press.deps
     try:
-        if reel.bottle is not None:
-            bottle = reel.bottle
-            body = bottle_text(bottle.message)
-            if bottle.gift > 0:
-                body += f"\n\n🎁 병 안에 **{deps.money(bottle.gift)}**이 들어 있었습니다."
-            await followup.send(
-                view=notice(Card(f"🍾 <@{bottle.thrower_id}>님의 병 편지", body, ACCENT_FISHING)),
-                ephemeral=True,
-            )
         if duel is not None:
             await update_board(press.interaction.client, deps, duel)
         if duel is not None and duel.status == "settled":

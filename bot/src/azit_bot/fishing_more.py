@@ -372,7 +372,7 @@ async def rank(deps: Deps, user: User, species_id: int | None = None) -> discord
 
 
 async def letters(deps: Deps, user: User) -> discord.ui.LayoutView:
-    """내가 띄운 편지와 건진 편지 목록입니다. 내용은 골라서 본인에게만 보여 줍니다."""
+    """내가 띄운 편지와 건진 편지 목록입니다. 내용은 골라서 다시 볼 수 있습니다."""
     data = await deps.fishing.bottles(user.id)
     me = str(user.id)
     thrown = [b for b in data.bottles if b.thrower_id == me]
@@ -424,20 +424,21 @@ async def letters(deps: Deps, user: User) -> discord.ui.LayoutView:
         title="🍾 병 편지",
         body=f"내가 띄운 편지 {len(thrown)}통 · 건진 편지 {len(found)}통",
         items=(discord.ui.TextDisplay("\n".join(lines) or "아직 편지가 없어요."),),
-        footer="편지 내용은 고른 사람에게만 보여요",
+        footer="고른 편지는 나에게만 보이는 창으로 다시 봐요",
         actions=tuple(actions),
     ).view()
 
 
 class LetterModal(discord.ui.Modal, title="🍾 병 편지 쓰기"):
-    """병 편지 내용을 받는 입력창. 내용은 낚은 사람에게만 보입니다."""
+    """병 편지 내용을 받는 입력창. 내용은 낚은 사람의 결과 카드에 모두에게 보입니다."""
 
     def __init__(self, deps: Deps) -> None:
         super().__init__()
         self.deps = deps
         self.add_item(
             discord.ui.TextDisplay(
-                "띄우는 데 쌀이 들어요. 누군가 낚으면 그 사람에게만 한 번 보여요."
+                "띄우는 데 쌀이 들어요. 누군가 낚으면 "
+                "그 사람의 낚시 카드에 모두가 볼 수 있게 올라가요."
             )
         )
         self.message = discord.ui.TextInput(
