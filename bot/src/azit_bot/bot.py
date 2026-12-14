@@ -3,6 +3,7 @@ import logging
 import discord
 from discord.ext import commands
 
+from azit_bot.admin import Admin
 from azit_bot.api import AzitClient
 from azit_bot.config import Settings
 from azit_bot.currency import Currency
@@ -43,6 +44,7 @@ class AzitBot(commands.Bot):
         fishing = Fishing(deps)
         await self.add_cog(fishing)
         self.tree.add_command(fishing.duel_menu)
+        await self.add_cog(Admin(deps))
         await self.add_cog(Help(deps))
         if self.settings.discord_dev_guild_id is None:
             synced = await self.tree.sync()

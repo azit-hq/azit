@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod fishing;
 pub mod fishing_social;
 pub mod game;

@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use azit_core::checkin::CheckinError;
 use azit_core::fixtures::TRANSFER_LIMITS;
 use azit_core::user::UserId;
-use azit_core::wallet::TransferError;
+use azit_core::wallet::{AdjustError, TransferError};
 use azit_db::wallet::{self, WalletError};
 
 use common::CHECKIN_REWARD;
@@ -197,5 +197,35 @@ async fn concurrent_transfers_never_go_negative(pool: PgPool) {
     let total =
         wallet::balance(&pool, ALICE).await.unwrap() + wallet::balance(&pool, BOB).await.unwrap();
     assert_eq!(total, 6 * CHECKIN_REWARD);
+    assert_invariants(&pool).await;
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn admin_adjust_keeps_balance_equal_to_ledger_sum(pool: PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    let grant = wallet::adjust(&mut tx, ALICE, 500).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(grant.balance_after, 500);
+
+    let mut tx = pool.begin().await.unwrap();
+    let revoke = wallet::adjust(&mut tx, ALICE, -200).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(revoke.balance_after, 300);
+    assert_eq!(wallet::balance(&pool, ALICE).await.unwrap(), 300);
+
+    let mut tx = pool.begin().await.unwrap();
+    let overdraw = wallet::adjust(&mut tx, ALICE, -301).await;
+    assert!(matches!(
+        overdraw,
+        Err(WalletError::Rule(AdjustError::InsufficientFunds))
+    ));
+    tx.rollback().await.unwrap();
+
+    let reasons = count(
+        &pool,
+        "SELECT count(*) FROM ledger WHERE reason = 'admin_adjust' AND user_id = 1",
+    )
+    .await;
+    assert_eq!(reasons, 2);
     assert_invariants(&pool).await;
 }

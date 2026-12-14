@@ -34,6 +34,7 @@ class LedgerItem(BaseModel):
         "duel_stake",
         "duel_payout",
         "fish_theft",
+        "admin_adjust",
     ]
     created_at: datetime
 
@@ -57,6 +58,14 @@ class CheckinResult(BaseModel):
 class TransferResult(BaseModel):
     """송금 결과"""
 
+    amount: int
+    balance: int
+
+
+class AdjustResult(BaseModel):
+    """관리자 쌀 조정 결과"""
+
+    user_id: str
     amount: int
     balance: int
 
@@ -209,6 +218,19 @@ class AzitClient:
             user_id,
             idempotency_key=idempotency_key,
             json=body,
+        )
+
+    async def adjust(
+        self, admin_id: int, idempotency_key: str, user_id: int, amount: int
+    ) -> AdjustResult:
+        """`amount`가 양수면 지급, 음수면 회수입니다. 관리자인지는 API가 확인합니다."""
+        return await self.request(
+            AdjustResult,
+            "POST",
+            "/v1/admin/wallet/adjust",
+            admin_id,
+            idempotency_key=idempotency_key,
+            json={"user_id": str(user_id), "amount": amount},
         )
 
     async def coinflip(

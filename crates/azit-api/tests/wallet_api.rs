@@ -10,7 +10,7 @@ use azit_api::internal_router;
 use azit_api::state::AppState;
 use azit_core::fixtures;
 use azit_core::settings::{
-    CHECKIN_BONUS, CHECKIN_BONUS_BPS, CHECKIN_REWARD_MAX, CHECKIN_REWARD_MIN,
+    ADMIN_USER_IDS, CHECKIN_BONUS, CHECKIN_BONUS_BPS, CHECKIN_REWARD_MAX, CHECKIN_REWARD_MIN,
     CHECKIN_REWARD_MULTIPLE, COINFLIP_BET_MAX, COINFLIP_LOSS_DIVISOR_MIN, CURRENCY_NAME,
     CURRENCY_UNIT, LEDGER_DEFAULT_LIMIT, LEDGER_MAX_LIMIT, TRANSFER_MAX, TRANSFER_MIN,
 };
@@ -434,4 +434,132 @@ async fn ledger_page_size_follows_settings(pool: PgPool) {
     assert_eq!(default.body["entries"].as_array().unwrap().len(), 2);
     let capped = get(&app, "/v1/me/ledger?limit=50", ALICE).await;
     assert_eq!(capped.body["entries"].as_array().unwrap().len(), 3);
+}
+
+async fn app_with_admin(pool: PgPool, admins: &str) -> Router {
+    let router = app(pool.clone()).await;
+    set_settings(&pool, &[(ADMIN_USER_IDS, admins)]).await;
+    router
+}
+
+fn adjust_body(user: &str, amount: i64) -> Value {
+    json!({ "user_id": user, "amount": amount })
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn admin_can_grant_and_revoke_with_ledger_entries(pool: PgPool) {
+    let app = app_with_admin(pool.clone(), ALICE).await;
+
+    let grant = post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        ALICE,
+        "a1",
+        adjust_body(BOB, 500),
+    )
+    .await;
+    assert_eq!(grant.status, StatusCode::OK);
+    assert_eq!(grant.body["balance"], 500);
+
+    let revoke = post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        ALICE,
+        "a2",
+        adjust_body(BOB, -120),
+    )
+    .await;
+    assert_eq!(revoke.body["balance"], 380);
+    assert_eq!(balance(&app, BOB).await, 380);
+
+    let ledger = get(&app, "/v1/me/ledger", BOB).await;
+    let entries = ledger.body["entries"].as_array().unwrap();
+    assert_eq!(entries[0]["reason"], "admin_adjust");
+    assert_eq!(entries[0]["amount"], -120);
+    assert_eq!(entries[1]["amount"], 500);
+
+    let mismatched: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM wallets w
+         WHERE w.balance <> (SELECT coalesce(sum(amount), 0) FROM ledger l WHERE l.user_id = w.user_id)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(mismatched, 0);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn non_admin_is_forbidden_and_nothing_changes(pool: PgPool) {
+    let app = app_with_admin(pool, ALICE).await;
+
+    let reply = post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        BOB,
+        "a1",
+        adjust_body(BOB, 500),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    assert_eq!(error_code(&reply), "FORBIDDEN");
+    assert_eq!(balance(&app, BOB).await, 0);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn empty_admin_list_forbids_everyone(pool: PgPool) {
+    let app = app_with_admin(pool, "").await;
+    let reply = post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        ALICE,
+        "a1",
+        adjust_body(ALICE, 5),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn revoke_more_than_balance_is_rejected_and_replay_is_idempotent(pool: PgPool) {
+    let app = app_with_admin(pool, ALICE).await;
+    post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        ALICE,
+        "a1",
+        adjust_body(BOB, 100),
+    )
+    .await;
+
+    let over = post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        ALICE,
+        "a2",
+        adjust_body(BOB, -101),
+    )
+    .await;
+    assert_eq!(over.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error_code(&over), "INSUFFICIENT_FUNDS");
+
+    let zero = post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        ALICE,
+        "a3",
+        adjust_body(BOB, 0),
+    )
+    .await;
+    assert_eq!(error_code(&zero), "INVALID_AMOUNT");
+
+    let again = post(
+        &app,
+        "/v1/admin/wallet/adjust",
+        ALICE,
+        "a1",
+        adjust_body(BOB, 100),
+    )
+    .await;
+    assert!(again.replayed);
+    assert_eq!(balance(&app, BOB).await, 100);
 }

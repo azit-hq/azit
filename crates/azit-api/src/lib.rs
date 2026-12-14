@@ -12,7 +12,7 @@ pub mod state;
 use axum::Router;
 use axum::routing::{delete, get, post};
 
-use crate::routes::{fishing, fishing_social, game, health, inventory, platform, wallet};
+use crate::routes::{admin, fishing, fishing_social, game, health, inventory, platform, wallet};
 use crate::state::AppState;
 
 /// 봇이 쓰는 internal 라우터를 만듭니다.
@@ -24,6 +24,7 @@ pub fn internal_router(state: AppState) -> Router {
         .route("/v1/me/ledger", get(wallet::get_ledger))
         .route("/v1/me/checkin", post(wallet::checkin))
         .route("/v1/transfers", post(wallet::transfer))
+        .route("/v1/admin/wallet/adjust", post(admin::adjust))
         .route("/v1/games/coinflip", post(game::coinflip))
         .route("/v1/items", get(inventory::get_items))
         .route("/v1/me/inventory", get(inventory::get_inventory))

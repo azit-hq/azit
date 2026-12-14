@@ -8,6 +8,7 @@ use crate::checkin::CheckinReward;
 use crate::coinflip::CoinflipRules;
 use crate::fishing_settings;
 use crate::game::BetLimits;
+use crate::user::UserId;
 use crate::wallet::TransferLimits;
 
 /// 출석 보상 최솟값 (`multiple`을 곱하기 전)
@@ -41,6 +42,9 @@ pub const LEDGER_DEFAULT_LIMIT: &str = "ledger.default_limit";
 /// 거래 내역을 한 번에 조회할 수 있는 최대 개수
 pub const LEDGER_MAX_LIMIT: &str = "ledger.max_limit";
 
+/// 관리자 명령을 쓸 수 있는 Discord ID 목록 (쉼표로 구분, 비어 있으면 아무도 못 씁니다)
+pub const ADMIN_USER_IDS: &str = "admin.user_ids";
+
 /// 멱등키 보존 기간 (시간). 이 시간 안에는 같은 키로 보낸 요청이 한 번만 처리됩니다.
 pub const IDEMPOTENCY_RETENTION_HOURS: &str = "idempotency.retention_hours";
 
@@ -64,6 +68,7 @@ pub const KEYS: &[&str] = &[
     LEDGER_DEFAULT_LIMIT,
     LEDGER_MAX_LIMIT,
     IDEMPOTENCY_RETENTION_HOURS,
+    ADMIN_USER_IDS,
 ];
 
 /// 화폐 이름·단위의 최대 길이 (글자 수)
@@ -106,6 +111,12 @@ pub struct LedgerSettings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IdempotencySettings {
     pub retention_hours: i32,
+}
+
+/// 관리자 설정
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdminSettings {
+    pub user_ids: Vec<UserId>,
 }
 
 /// 저장된 설정 값을 읽지 못한 이유
@@ -254,6 +265,35 @@ impl IdempotencySettings {
     }
 }
 
+impl AdminSettings {
+    /// 저장된 `(키, 값)`에서 관리자 설정을 읽습니다. 상관없는 키는 무시합니다.
+    ///
+    /// 양수가 아닌 ID가 있으면 거부합니다.
+    pub fn from_entries<'a>(
+        entries: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<Self, SettingsError> {
+        let value = Entries::new(entries).get(ADMIN_USER_IDS)?;
+        let user_ids = if value.is_empty() {
+            Vec::new()
+        } else {
+            value
+                .split(',')
+                .map(|item| match item.trim().parse::<i64>() {
+                    Ok(id) if id > 0 => Ok(UserId(id)),
+                    _ => Err(SettingsError::Invalid {
+                        key: ADMIN_USER_IDS,
+                    }),
+                })
+                .collect::<Result<_, _>>()?
+        };
+        Ok(Self { user_ids })
+    }
+
+    pub fn is_admin(&self, user: UserId) -> bool {
+        self.user_ids.contains(&user)
+    }
+}
+
 /// 코드가 읽는 운영 설정 키 전체
 pub fn known_keys() -> impl Iterator<Item = &'static str> {
     KEYS.iter().chain(fishing_settings::KEYS).copied()
@@ -269,6 +309,7 @@ pub fn validate_all(entries: &[(&str, &str)]) -> Vec<SettingsError> {
         TransferSettings::from_entries(entries()).err(),
         LedgerSettings::from_entries(entries()).err(),
         IdempotencySettings::from_entries(entries()).err(),
+        AdminSettings::from_entries(entries()).err(),
         fishing_settings::FishingSettings::from_entries(entries()).err(),
     ]
     .into_iter()
@@ -548,5 +589,28 @@ mod tests {
                 key: IDEMPOTENCY_RETENTION_HOURS
             })
         );
+    }
+
+    #[test]
+    fn reads_admin_ids() {
+        let admins = AdminSettings::from_entries(with(&[(ADMIN_USER_IDS, "1, 22")])).unwrap();
+        assert!(admins.is_admin(UserId(22)));
+        assert!(!admins.is_admin(UserId(3)));
+
+        let none = AdminSettings::from_entries(with(&[(ADMIN_USER_IDS, "")])).unwrap();
+        assert!(none.user_ids.is_empty());
+    }
+
+    #[test]
+    fn rejects_malformed_admin_ids() {
+        for value in ["abc", "1,,2", "0", "-5"] {
+            assert_eq!(
+                AdminSettings::from_entries(with(&[(ADMIN_USER_IDS, value)])),
+                Err(SettingsError::Invalid {
+                    key: ADMIN_USER_IDS
+                }),
+                "{value}"
+            );
+        }
     }
 }

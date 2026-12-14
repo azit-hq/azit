@@ -6,7 +6,9 @@ use azit_core::checkin::{self, Checkin, CheckinError, CheckinRng};
 use azit_core::ledger::{LedgerEntry, LedgerReason};
 use azit_core::settings::CheckinSettings;
 use azit_core::user::UserId;
-use azit_core::wallet::{self, Transfer, TransferEntries, TransferError, TransferLimits};
+use azit_core::wallet::{
+    self, AdjustError, Transfer, TransferEntries, TransferError, TransferLimits,
+};
 
 /// DB에 저장된 거래 내역 한 줄
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +135,21 @@ pub async fn checkin(
     Ok(result)
 }
 
+/// 관리자가 잔액을 늘리거나(양수) 줄입니다(음수). 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
+///
+/// 지갑이 없는 유저는 새로 만듭니다.
+pub async fn adjust(
+    conn: &mut PgConnection,
+    user: UserId,
+    amount: i64,
+) -> Result<LedgerEntry, WalletError<AdjustError>> {
+    ensure_user(conn, user, false).await?;
+    let balance = lock_wallet(conn, user).await?;
+    let entry = wallet::adjust(user, amount, balance).map_err(WalletError::Rule)?;
+    apply_entry(conn, &entry, Uuid::new_v4()).await?;
+    Ok(entry)
+}
+
 /// 잔액을 조회합니다. 지갑이 없으면 0입니다.
 pub async fn balance(pool: &PgPool, user: UserId) -> Result<i64, sqlx::Error> {
     let balance = sqlx::query_scalar!("SELECT balance FROM wallets WHERE user_id = $1", user.0)
@@ -257,6 +274,7 @@ fn reason_str(reason: LedgerReason) -> &'static str {
         LedgerReason::DuelStake => "duel_stake",
         LedgerReason::DuelPayout => "duel_payout",
         LedgerReason::FishTheft => "fish_theft",
+        LedgerReason::AdminAdjust => "admin_adjust",
     }
 }
 
@@ -274,6 +292,7 @@ fn parse_reason(s: &str) -> Result<LedgerReason, sqlx::Error> {
         "duel_stake" => Ok(LedgerReason::DuelStake),
         "duel_payout" => Ok(LedgerReason::DuelPayout),
         "fish_theft" => Ok(LedgerReason::FishTheft),
+        "admin_adjust" => Ok(LedgerReason::AdminAdjust),
         other => Err(sqlx::Error::Decode(
             format!("unknown ledger reason: {other}").into(),
         )),

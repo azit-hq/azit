@@ -10,6 +10,72 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/admin/wallet/adjust": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "관리자가 유저의 쌀을 지급하거나 회수합니다. 거래 내역에 관리자 조정으로 남습니다.",
+        "operationId": "adjust",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "요청마다 고유한 키 (봇은 interaction ID)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/fishing/aquarium": {
       "get": {
         "tags": [
@@ -2000,6 +2066,48 @@
   },
   "components": {
     "schemas": {
+      "AdjustRequest": {
+        "type": "object",
+        "description": "관리자 쌀 조정 요청",
+        "required": [
+          "user_id",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "양수면 지급, 음수면 회수"
+          },
+          "user_id": {
+            "type": "string",
+            "description": "조정할 유저의 Discord ID (문자열)"
+          }
+        }
+      },
+      "AdjustResponse": {
+        "type": "object",
+        "description": "관리자 쌀 조정 응답",
+        "required": [
+          "user_id",
+          "amount",
+          "balance"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balance": {
+            "type": "integer",
+            "format": "int64",
+            "description": "조정 후 잔액"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
       "AquariumFishView": {
         "type": "object",
         "description": "수족관의 물고기",
@@ -3163,7 +3271,8 @@
           "bottle_throw",
           "duel_stake",
           "duel_payout",
-          "fish_theft"
+          "fish_theft",
+          "admin_adjust"
         ]
       },
       "RecordHolder": {
@@ -3975,6 +4084,10 @@
     {
       "name": "wallet",
       "description": "지갑"
+    },
+    {
+      "name": "admin",
+      "description": "관리자"
     },
     {
       "name": "game",

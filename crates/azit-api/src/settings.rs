@@ -4,8 +4,8 @@ use sqlx::PgConnection;
 use azit_core::checkin::{checkin_day, next_day_start};
 use azit_core::fishing_settings::FishingSettings;
 use azit_core::settings::{
-    CheckinSettings, CoinflipSettings, CurrencySettings, IdempotencySettings, LedgerSettings,
-    TransferSettings,
+    AdminSettings, CheckinSettings, CoinflipSettings, CurrencySettings, IdempotencySettings,
+    LedgerSettings, TransferSettings,
 };
 use azit_db::settings::{self, Setting};
 
@@ -41,6 +41,11 @@ pub(crate) async fn ledger(conn: &mut PgConnection) -> Result<LedgerSettings, Ap
 pub(crate) async fn idempotency(conn: &mut PgConnection) -> Result<IdempotencySettings, ApiError> {
     let rows = settings::load_all(conn).await?;
     Ok(IdempotencySettings::from_entries(entries(&rows))?)
+}
+
+pub(crate) async fn admin(conn: &mut PgConnection) -> Result<AdminSettings, ApiError> {
+    let rows = settings::load_all(conn).await?;
+    Ok(AdminSettings::from_entries(entries(&rows))?)
 }
 
 pub(crate) async fn fishing(conn: &mut PgConnection) -> Result<FishingSettings, ApiError> {

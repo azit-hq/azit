@@ -55,6 +55,14 @@ KOREAN: dict[str, str] = {
     "opponent": "상대",
     "Member to challenge": "대결할 멤버",
     "stake": "판돈",
+    "admin": "관리자",
+    "Admin tools": "관리자 전용 기능입니다",
+    "grant": "지급",
+    "Give money to a member": "멤버에게 쌀을 지급합니다",
+    "revoke": "회수",
+    "Take money back from a member": "멤버에게서 쌀을 회수합니다",
+    "Member to adjust": "대상 멤버",
+    "Amount to adjust": "금액",
     "Stake for each player": "각자 거는 판돈",
 }
 
