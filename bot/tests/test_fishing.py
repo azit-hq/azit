@@ -203,7 +203,10 @@ def test_reel_page_for_catch() -> None:
 
     assert page.title == "🔵 잉어를 낚았다!"
     assert page.accent == GRADE_ACCENTS["rare"]
-    assert page.body == "**12.34m** · **50톨**\n-# 🔵 희귀 · 3번째"
+    assert page.body == (
+        "**12.34m** · **50톨**\n-# 🔵 희귀 · 3번째\n"
+        "> 강에 사는 물고기.\n> 잉어 왕이라는 소문이 있다."
+    )
     assert "📖 처음 잡음 **+250톨**" in text
     assert "🏆 서버 신기록" in text
     assert "내 최고 기록" not in text

@@ -95,7 +95,7 @@ def reel_page(
 ) -> Page:
     """챔질 결과 카드입니다. 크기는 제목 · 굵은 핵심 · 작은 부가 세 단계만 씁니다.
 
-    위에서부터 제목, 핵심 한 줄, 부가 줄, 소식 한 줄과 물고기 설명, 구분선, 잔액 줄입니다.
+    위에서부터 제목, 핵심 한 줄, 부가 줄, 물고기 설명, 소식 한 줄, 구분선, 잔액 줄입니다.
     """
     if reel.outcome == "too_early":
         return _plain_result(
@@ -128,15 +128,13 @@ def reel_page(
         accent = ACCENT_MUTED if species.is_junk else GRADE_ACCENTS[species.grade]
         headline = f"**{format_length(fish.length)}** · **{money(fish.value)}**"
     small = " · ".join(part for part in (grade_tag(species), round_text) if part)
-    extra = [
-        discord.ui.TextDisplay(text)
-        for text in (_news_line(reel, fish, money), _quote(species.description))
-        if text
-    ]
+    quote = _quote(species.description)
+    news = _news_line(reel, fish, money)
+    extra = [discord.ui.TextDisplay(news)] if news else []
     return Page(
         title=f"{fish_emoji(fish)} {object_particle(fish_name(fish))} 낚았다!",
         accent=accent,
-        body=f"{headline}\n-# {small}",
+        body=f"{headline}\n-# {small}" + (f"\n{quote}" if quote else ""),
         items=(*extra, *_balance_block(reel, money, duel_line)),
         large=fish.server_record,
     )
