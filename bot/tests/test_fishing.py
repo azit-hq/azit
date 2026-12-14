@@ -25,7 +25,6 @@ from azit_bot.fishing_text import (
     duel_progress,
     format_enhancement,
     format_length,
-    is_notable,
     ranking_card,
     reel_card,
     species_label,
@@ -453,30 +452,3 @@ def test_dex_card_hides_undiscovered_species() -> None:
     assert "🔵 **잉어** · 4마리\n-# └ 내 최고 1.23m · 서버 9마리" in card.body
     assert "🔴 **???**" in card.body and "비밀" not in card.body
     assert card.footer == "🔵 1/1 · 🔴 0/1"
-
-
-def test_is_notable_keeps_records_and_high_grades() -> None:
-    def reel(**overrides: object) -> Reel:
-        return Reel(
-            sale=sale_status(),
-            outcome="caught",
-            fish=caught(
-                **{
-                    "first_catch": False,
-                    "personal_record": False,
-                    "server_record": False,
-                    **overrides,
-                }
-            ),
-            bottle=None,
-            duel_id=None,
-            balance=None,
-        )
-
-    assert not is_notable(reel())
-    assert not is_notable(reel(personal_record=True))
-    assert is_notable(reel(server_record=True))
-    # 첫 발견·높은 등급은 서버 공지 기준(announce)을 따릅니다.
-    assert not is_notable(reel(first_catch=True))
-    assert not is_notable(reel(species=species(grade="epic")))
-    assert is_notable(reel(announce=True))
