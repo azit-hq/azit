@@ -12,7 +12,6 @@ import discord
 from azit_bot.api import ApiError, CheckinResult, LedgerItem, LedgerPage
 from azit_bot.odds_text import checkin_odds_line
 from azit_bot.router import NO_MENTIONS, Deps, Key, Press, Router, button
-from azit_bot.sale_text import Money
 from azit_bot.storage_text import format_items
 from azit_bot.ui import (
     ACCENT_BIG,
@@ -29,6 +28,7 @@ from azit_bot.ui import (
     object_particle,
     row,
 )
+from azit_bot.units import Money
 
 APP = "wal"
 INVALID_AMOUNT_MESSAGE = "보낼 금액은 1 이상의 숫자로 적어 주세요. (예: 5000, 5,000)"

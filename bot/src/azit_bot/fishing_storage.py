@@ -13,13 +13,9 @@ from azit_bot.fishing_api import Grade, SalePlan
 from azit_bot.fishing_app import APP, SEP, User, screen, short_id
 from azit_bot.fishing_text import GRADE_EMOJIS, GRADE_LABELS
 from azit_bot.router import Deps, Key, Press, Router, button, select
-from azit_bot.sale_text import (
-    Money,
-    discount_reason,
-    is_discounted,
-)
 from azit_bot.storage_text import arrange, group_line, group_stacks, page_count, page_of
 from azit_bot.ui import gauge, info_button, pager, row
+from azit_bot.units import Money
 
 GRADES: tuple[Grade, ...] = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
 # 자주 쓰는 기준: 팔 등급 묶음(비트) → 이름. 비트 0이 일반입니다.
@@ -131,7 +127,7 @@ def sale_screen(deps: Deps, user: User, rule: Rule, plan: SalePlan, balance: int
         mark = "✅" if group.included else "◻️"
         text = (
             f"{mark} {GRADE_EMOJIS[group.grade]} {GRADE_LABELS[group.grade]} {group.count:,}마리 · "
-            f"{money(group.raw)}"
+            f"{money(group.value)}"
         )
         toggle = button(
             Key(APP, "sale", user.id, rule.toggled(group.grade).encode()),
@@ -154,19 +150,15 @@ def sale_screen(deps: Deps, user: User, rule: Rule, plan: SalePlan, balance: int
             ),
         )
     )
-    discounted = is_discounted(plan.parts)
     summary = f"### 팔 것 {plan.count:,}마리 · 받는 돈 {money(plan.payout)}"
-    if discounted:
-        reason = discount_reason(plan.parts, plan.sale.sold_today, plan.sale.tiers, money)
-        summary += f"\n-# 정가 {money(plan.raw)} → 받는 돈 {money(plan.payout)} · {reason}"
-    elif plan.count:
-        summary += f"\n-# 정가 그대로 · 판매 후 잔액 {money(balance + plan.payout)}"
+    if plan.count:
+        summary += f"\n-# 판매 후 잔액 {money(balance + plan.payout)}"
     items.append(discord.ui.TextDisplay(summary))
     sell = button(
         Key(APP, "sold", user.id, f"{rule.encode()}{SEP}{plan.token}"),
-        f"{'깎인 값으로 ' if discounted else ''}팔기 {money(plan.payout)}",
+        f"팔기 {money(plan.payout)}",
         emoji="💰",
-        style=discord.ButtonStyle.danger if discounted else discord.ButtonStyle.success,
+        style=discord.ButtonStyle.success,
         disabled=plan.count == 0,
     )
     return screen(

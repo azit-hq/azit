@@ -10,7 +10,6 @@ from azit_bot.fishing_api import (
     Reel,
     Species,
 )
-from azit_bot.sale_text import Money
 from azit_bot.ui import (
     ACCENT_DANGER,
     ACCENT_GOLD,
@@ -22,6 +21,7 @@ from azit_bot.ui import (
     balance_line,
     object_particle,
 )
+from azit_bot.units import Money
 
 GRADE_LABELS = {
     "common": "일반",

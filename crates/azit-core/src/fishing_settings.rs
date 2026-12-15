@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use crate::fishing::{CastTimingRules, CatchRules, GRADE_COUNT, Grade};
-use crate::fishing_economy::{EnhanceRules, SaleTier, tiers_are_valid};
+use crate::fishing_economy::EnhanceRules;
 use crate::fishing_social::{BottleRules, DuelRules};
 use crate::settings::{Entries, SettingsError, parse};
 
@@ -25,10 +25,6 @@ pub const FISHING_GRADE_VALUES: &str = "fishing.grade_values";
 /// 첫 발견 보너스 = 등급 평균 가치 × 이 값
 pub const FISHING_FIRST_CATCH_MULTIPLIER: &str = "fishing.first_catch_multiplier";
 pub const FISHING_TODAYS_FISH_BONUS: &str = "fishing.todays_fish_bonus";
-/// 하루 판매 체감 구간 경계 (쉼표로 구분, 오름차순)
-pub const FISHING_SALE_TIER_LIMITS: &str = "fishing.sale_tier_limits";
-/// 하루 판매 체감 구간 배수 (bps, 경계 수 + 1개)
-pub const FISHING_SALE_TIER_BPS: &str = "fishing.sale_tier_bps";
 pub const FISHING_ENHANCE_BASE_COST: &str = "fishing.enhance_base_cost";
 pub const FISHING_ENHANCE_COST_GROWTH_BPS: &str = "fishing.enhance_cost_growth_bps";
 pub const FISHING_ENHANCE_SUCCESS_START_BPS: &str = "fishing.enhance_success_start_bps";
@@ -71,8 +67,6 @@ pub const KEYS: &[&str] = &[
     FISHING_GRADE_VALUES,
     FISHING_FIRST_CATCH_MULTIPLIER,
     FISHING_TODAYS_FISH_BONUS,
-    FISHING_SALE_TIER_LIMITS,
-    FISHING_SALE_TIER_BPS,
     FISHING_ENHANCE_BASE_COST,
     FISHING_ENHANCE_COST_GROWTH_BPS,
     FISHING_ENHANCE_SUCCESS_START_BPS,
@@ -104,7 +98,6 @@ pub struct FishingSettings {
     pub grade_values: [i64; GRADE_COUNT],
     pub first_catch_multiplier: i64,
     pub todays_fish_bonus: i64,
-    pub sale_tiers: Vec<SaleTier>,
     pub enhance: EnhanceRules,
     /// 보관함 레벨별 용량 (0레벨부터)
     pub storage_capacities: Vec<i64>,
@@ -145,10 +138,6 @@ impl FishingSettings {
             grade_values: array(FISHING_GRADE_VALUES, e.get(FISHING_GRADE_VALUES)?)?,
             first_catch_multiplier: e.parse(FISHING_FIRST_CATCH_MULTIPLIER)?,
             todays_fish_bonus: e.parse(FISHING_TODAYS_FISH_BONUS)?,
-            sale_tiers: sale_tiers(
-                list(FISHING_SALE_TIER_LIMITS, e.get(FISHING_SALE_TIER_LIMITS)?)?,
-                list(FISHING_SALE_TIER_BPS, e.get(FISHING_SALE_TIER_BPS)?)?,
-            )?,
             enhance: EnhanceRules {
                 base_cost: e.parse(FISHING_ENHANCE_BASE_COST)?,
                 cost_growth_bps: e.parse(FISHING_ENHANCE_COST_GROWTH_BPS)?,
@@ -276,28 +265,6 @@ fn names(key: &'static str, value: &str) -> Result<Vec<String>, SettingsError> {
         .collect()
 }
 
-fn sale_tiers(limits: Vec<i64>, bps: Vec<u32>) -> Result<Vec<SaleTier>, SettingsError> {
-    if bps.len() != limits.len() + 1 {
-        return Err(SettingsError::Invalid {
-            key: FISHING_SALE_TIER_BPS,
-        });
-    }
-    let tiers: Vec<SaleTier> = bps
-        .into_iter()
-        .enumerate()
-        .map(|(i, bps)| SaleTier {
-            up_to: limits.get(i).copied(),
-            bps,
-        })
-        .collect();
-    if !tiers_are_valid(&tiers) {
-        return Err(SettingsError::Invalid {
-            key: FISHING_SALE_TIER_LIMITS,
-        });
-    }
-    Ok(tiers)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,43 +304,6 @@ mod tests {
         assert_eq!(settings.storage(9), (20, "큰 통"));
         assert_eq!(settings.announce_min_grade, Grade::Epic);
         assert_eq!(settings.bottle.max_chars, 200);
-    }
-
-    #[test]
-    fn sale_tiers_combine_limits_and_rates() {
-        let settings = FishingSettings::from_entries(with(&[
-            (FISHING_SALE_TIER_LIMITS, "100"),
-            (FISHING_SALE_TIER_BPS, "10000,1000"),
-        ]))
-        .unwrap();
-        assert_eq!(
-            settings.sale_tiers,
-            vec![
-                SaleTier {
-                    up_to: Some(100),
-                    bps: 10_000
-                },
-                SaleTier {
-                    up_to: None,
-                    bps: 1_000
-                },
-            ]
-        );
-        assert_eq!(
-            FishingSettings::from_entries(with(&[(FISHING_SALE_TIER_BPS, "10000")])),
-            Err(SettingsError::Invalid {
-                key: FISHING_SALE_TIER_BPS
-            })
-        );
-        assert_eq!(
-            FishingSettings::from_entries(with(&[
-                (FISHING_SALE_TIER_LIMITS, "800,400"),
-                (FISHING_SALE_TIER_BPS, "1,1,1"),
-            ])),
-            Err(SettingsError::Invalid {
-                key: FISHING_SALE_TIER_LIMITS
-            })
-        );
     }
 
     #[test]

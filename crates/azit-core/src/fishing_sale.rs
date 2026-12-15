@@ -61,9 +61,8 @@ pub fn plan_sale(candidates: &[SaleCandidate], rule: &SaleRule) -> SalePlan {
 
 /// 미리 본 판매와 지금 팔 판매가 같은지 확인하는 표식입니다.
 ///
-/// 고른 물고기와 오늘 이미 판 금액이 같으면 같은 값이 나옵니다. 보관함이 바뀌었거나 하루 판매
-/// 구간이 초기화되면 달라집니다.
-pub fn sale_token(candidates: &[SaleCandidate], plan: &SalePlan, sold_before: i64) -> u64 {
+/// 고른 물고기가 같으면 같은 값이 나옵니다. 보관함이 바뀌면 달라집니다.
+pub fn sale_token(candidates: &[SaleCandidate], plan: &SalePlan) -> u64 {
     let mut hash = FNV_OFFSET;
     for pick in &plan.picks {
         let candidate = &candidates[pick.index];
@@ -75,7 +74,7 @@ pub fn sale_token(candidates: &[SaleCandidate], plan: &SalePlan, sold_before: i6
             hash = fnv(hash, value);
         }
     }
-    fnv(hash, sold_before)
+    hash
 }
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -228,16 +227,15 @@ mod tests {
     }
 
     #[test]
-    fn token_changes_with_stock_and_sold_today() {
+    fn token_changes_with_stock() {
         let stock = [fish(1, Grade::Common, 100, 2, 10)];
         let more = [fish(1, Grade::Common, 100, 3, 10)];
         let all = rule(&[Grade::Common], None, false);
         let plan = plan_sale(&stock, &all);
 
-        let token = sale_token(&stock, &plan, 0);
+        let token = sale_token(&stock, &plan);
 
-        assert_eq!(token, sale_token(&stock, &plan, 0));
-        assert_ne!(token, sale_token(&stock, &plan, 10));
-        assert_ne!(token, sale_token(&more, &plan_sale(&more, &all), 0));
+        assert_eq!(token, sale_token(&stock, &plan));
+        assert_ne!(token, sale_token(&more, &plan_sale(&more, &all)));
     }
 }

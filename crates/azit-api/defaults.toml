@@ -80,10 +80,6 @@ first_catch_multiplier = 1
 # 오늘의 물고기를 그날 처음 잡으면 주는 보너스
 todays_fish_bonus = 1500
 
-# 하루 판매액 체감 구간 경계(오름차순)와 구간별 배수(경계 수 + 1개)
-sale_tier_limits = [6000, 12000]
-sale_tier_bps = [10000, 10000, 10000]
-
 # 낚싯대 강화
 enhance_base_cost = 2000
 enhance_cost_growth_bps = 16000

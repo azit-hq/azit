@@ -116,12 +116,11 @@ def test_page_puts_title_first_and_actions_last() -> None:
 
 
 def test_line_helpers() -> None:
-    from azit_bot.ui import balance_line, gauge, item_line, object_particle
+    from azit_bot.ui import balance_line, gauge, object_particle
 
     money = lambda amount: f"{amount:,}톨"  # noqa: E731
     assert balance_line("1,000톨", -50, money) == "잔액 : **1,000톨** (-50톨)"
     assert balance_line("1,000톨") == "잔액 : **1,000톨**"
-    assert item_line("붕어", "12.3cm") == "**붕어**\n-# └ 12.3cm"
     assert gauge(3, 10) == "▰▰▰▱▱▱▱▱▱▱ `3 / 10`"
     assert object_particle("붕어") == "붕어를"
     assert object_particle("잉엉") == "잉엉을"

@@ -45,30 +45,6 @@ class Shown(BaseModel):
     shown_at: datetime
 
 
-class SaleTierInfo(BaseModel):
-    """하루 판매 체감 구간"""
-
-    up_to: int | None
-    bps: int
-
-
-class SalePart(BaseModel):
-    """판매 가치 중 한 체감 구간에 들어간 몫"""
-
-    raw: int
-    bps: int
-
-
-class SaleStatus(BaseModel):
-    """오늘 판매 체감 상태"""
-
-    sold_today: int
-    # 다음에 파는 물고기가 받는 비율
-    current_bps: int
-    tiers: list[SaleTierInfo]
-    resets_at: datetime
-
-
 class CaughtFish(BaseModel):
     """낚아 올린 물고기"""
 
@@ -81,9 +57,6 @@ class CaughtFish(BaseModel):
     first_catch_bonus: int
     todays_fish_bonus: int
     stolen: int = 0
-    # 지금 이 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)
-    sale_value: int
-    sale_parts: list[SalePart]
     announce: bool
 
 
@@ -104,7 +77,6 @@ class Reel(BaseModel):
     bottle: Bottle | None
     duel_id: str | None
     balance: int | None
-    sale: SaleStatus
 
 
 class Stack(BaseModel):
@@ -114,8 +86,6 @@ class Stack(BaseModel):
     length: int
     quantity: int
     value: int
-    # 지금 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)
-    sale_value: int
 
 
 class EnhanceInfo(BaseModel):
@@ -136,10 +106,8 @@ class Storage(BaseModel):
     next_upgrade_cost: int | None
     rod_level: int | None
     next_enhance: EnhanceInfo | None
-    sale: SaleStatus
     # 지금 전부 팔면 받는 금액
     sell_all_value: int
-    sell_all_parts: list[SalePart]
     stacks: list[Stack]
 
 
@@ -147,12 +115,8 @@ class Sale(BaseModel):
     """판매 결과"""
 
     sold: int
-    raw: int
     payout: int
     balance: int
-    parts: list[SalePart]
-    # 판매 뒤 상태
-    sale: SaleStatus
 
 
 class SaleGrade(BaseModel):
@@ -162,7 +126,7 @@ class SaleGrade(BaseModel):
     # 규칙에 들어 있는 등급인지
     included: bool
     count: int
-    raw: int
+    value: int
 
 
 class SalePlan(BaseModel):
@@ -172,10 +136,7 @@ class SalePlan(BaseModel):
     # 어종별 제일 긴 1마리라서 남기는 수
     protected: int
     count: int
-    raw: int
     payout: int
-    parts: list[SalePart]
-    sale: SaleStatus
     # 판매 요청에 그대로 넣는 표식
     token: str
 
@@ -367,7 +328,6 @@ class FishingOdds(BaseModel):
     variant_bps: int
     bottle_catch_bps: int
     next_enhance: EnhanceInfo | None
-    sale_tiers: list[SaleTierInfo]
 
 
 class FishingApi:

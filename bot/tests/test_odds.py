@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from azit_bot.api import ApiError, AzitClient, CheckinOdds, CoinflipOdds, GameOdds
-from azit_bot.fishing_api import EnhanceInfo, FishingApi, FishingOdds, GradeOdds, SaleTierInfo
+from azit_bot.fishing_api import EnhanceInfo, FishingApi, FishingOdds, GradeOdds
 from azit_bot.help import SECTIONS, section_card
 from azit_bot.help import odds as help_odds
 from azit_bot.odds_text import checkin_odds_line, format_ppm, odds_card
@@ -31,11 +31,6 @@ FISHING = FishingOdds(
     variant_bps=100,
     bottle_catch_bps=300,
     next_enhance=EnhanceInfo(cost=2000, success_bps=8000, drops_on_failure=False),
-    sale_tiers=[
-        SaleTierInfo(up_to=6000, bps=10000),
-        SaleTierInfo(up_to=12000, bps=5000),
-        SaleTierInfo(up_to=None, bps=2000),
-    ],
 )
 
 

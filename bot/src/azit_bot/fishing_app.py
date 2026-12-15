@@ -285,7 +285,7 @@ def result_view(
         keep = Key(APP, "keep", user.id, target)
         if _fits(sell):
             if fish.value > 0:
-                buttons.append(button(sell, f"팔기 {deps.money(fish.sale_value)}", emoji="💰"))
+                buttons.append(button(sell, f"팔기 {deps.money(fish.value)}", emoji="💰"))
             if not fish.species.is_junk:
                 buttons.append(button(keep, "수족관에", emoji="🐠"))
     buttons.append(back_button(Key(APP, "home", user.id, spot or "")))
