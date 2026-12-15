@@ -13,6 +13,7 @@ from azit_bot.api import ApiError
 from azit_bot.fishing_api import Cast, Duel, Reel
 from azit_bot.fishing_duel import update_board
 from azit_bot.fishing_text import (
+    bottle_preview,
     duel_card,
     duel_progress,
     fish_emoji,
@@ -288,6 +289,10 @@ def result_view(
                 buttons.append(button(sell, f"팔기 {deps.money(fish.value)}", emoji="💰"))
             if not fish.species.is_junk:
                 buttons.append(button(keep, "수족관에", emoji="🐠"))
+    if reel.bottle is not None and bottle_preview(reel.bottle.message)[1]:
+        buttons.append(
+            button(Key(APP, "readletter", user.id, str(reel.bottle.id)), "편지 읽기", emoji="🍾")
+        )
     buttons.append(back_button(Key(APP, "home", user.id, spot or "")))
     return replace(page, actions=(row(*buttons),)).view()
 

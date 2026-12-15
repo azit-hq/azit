@@ -101,7 +101,7 @@ aquarium_slot_costs = [5000, 10000, 20000, 40000, 80000]
 
 # 병 편지: 던지는 비용, 최대 글자 수, 낚시 중 건질 확률, 보상이 들어 있을 확률과 금액
 bottle_cost = 100
-bottle_max_chars = 300
+bottle_max_chars = 2000
 bottle_catch_bps = 300
 bottle_gift_bps = 1000
 bottle_gift_amount = 750

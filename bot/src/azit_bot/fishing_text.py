@@ -23,6 +23,9 @@ from azit_bot.ui import (
 )
 from azit_bot.units import Money
 
+# 결과 카드에 보이는 편지 앞부분의 최대 줄 수와 글자 수입니다. 넘으면 [편지 읽기]로 전문을 봅니다.
+BOTTLE_PREVIEW_LINES = 3
+BOTTLE_PREVIEW_CHARS = 150
 GRADE_LABELS = {
     "common": "일반",
     "uncommon": "고급",
@@ -150,8 +153,20 @@ def catch_delta(reel: Reel) -> int:
     return fish.first_catch_bonus + fish.todays_fish_bonus + gift - fish.stolen
 
 
-def bottle_text(message: str) -> str:
-    return "\n".join(f"> {line}" for line in message.splitlines())
+def letter_body(message: str) -> str:
+    """편지 전문입니다. 한 번에 인용해서 줄마다 붙는 글자가 없습니다."""
+    return f">>> {message}"
+
+
+def bottle_preview(message: str) -> tuple[str, bool]:
+    """결과 카드에 붙일 편지 앞부분과 잘렸는지 여부입니다."""
+    lines = [line for line in message.splitlines() if line.strip()][:BOTTLE_PREVIEW_LINES]
+    text = "\n".join(lines)
+    cut = len(text) < len(message.strip())
+    if len(text) > BOTTLE_PREVIEW_CHARS:
+        text, cut = text[:BOTTLE_PREVIEW_CHARS], True
+    quoted = "\n".join(f"> {line}" for line in text.splitlines())
+    return (quoted + "…" if cut else quoted), cut
 
 
 def fish_name(fish: CaughtFish) -> str:
@@ -350,7 +365,7 @@ def _news_line(reel: Reel, fish: CaughtFish, money: Money) -> str:
             news.append(f"🎁 병 속 선물 **+{money(bottle.gift)}**")
     line = " · ".join(news)
     if bottle is not None:
-        line += f"\n{bottle_text(bottle.message)}"
+        line += f"\n{bottle_preview(bottle.message)[0]}"
     return line
 
 

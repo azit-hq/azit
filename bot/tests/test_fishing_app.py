@@ -388,8 +388,8 @@ async def test_letters_list_and_private_read() -> None:
     view = await fishing_more.letters(d, interaction().user)  # type: ignore[arg-type]
 
     assert "내가 띄운 편지 1통 · 건진 편지 1통" in texts(view)
-    assert "📤 **#5 ·" in texts(view) and "📥 **#4 ·" in texts(view)
-    assert "🌊 떠다니는 중" in texts(view) and "<@2>님이 띄운 편지" in texts(view)
+    assert "📤 <t:" in texts(view) and "🌊 떠다니는 중" in texts(view)
+    assert "📥 <t:" in texts(view) and "<@2> · 안녕" in texts(view)
     assert "비밀" not in texts(view)
 
     p = press(Key("fish", "readletter", 1), d, values=["4"])
@@ -436,3 +436,25 @@ async def test_big_catch_posts_nothing_extra_to_the_channel() -> None:
     await Router.handlers[("fish", "reel")](r)
 
     r.interaction.followup.send.assert_not_awaited()
+
+
+async def test_letters_are_paged_and_long_letter_has_read_button() -> None:
+    from azit_bot.fishing_api import BottleRecord, Bottles
+    from azit_bot.fishing_text import bottle_preview
+
+    data = Bottles(
+        bottles=[
+            BottleRecord(
+                id=i, thrower_id="2", message="가" * 40, thrown_at=NOW, found_by="1", found_at=NOW
+            )
+            for i in range(12)
+        ]
+    )
+    d = fishing_deps(f_bottles=AsyncMock(return_value=data))
+    view = await fishing_more.letters(d, interaction().user, 2)  # type: ignore[arg-type]
+    assert texts(view).count("📥") == 2 and "가" * 20 + "…" in texts(view)
+
+    text, cut = bottle_preview("가\n나\n다\n라")
+    assert cut and text.endswith("…") and "라" not in text
+    assert bottle_preview("짧은 편지") == ("> 짧은 편지", False)
+    assert bottle_preview("가" * 200)[1]
