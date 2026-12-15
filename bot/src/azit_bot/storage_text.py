@@ -96,7 +96,7 @@ def group_line(group: FishGroup, money: Money) -> str:
         sales = money(high) if low == high else f"{money(low)}~{money(high)}"
     return (
         f"{stack_emoji(group.species)} **{fish_title(group.species)}** · {group.quantity:,}마리\n"
-        f"-# └ {lengths} · 지금 팔면 {sales}"
+        f"-# └ {lengths} · {sales}"
     )
 
 

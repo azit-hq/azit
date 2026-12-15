@@ -242,10 +242,14 @@ def test_reel_page_for_thief_shows_stolen_rice() -> None:
 
     assert page.accent == ACCENT_DANGER
     assert "지갑을 물고 도망갔다! **-300톨**" in text
+    assert "**12.34m** · 지갑을" in text
     assert "잔액 : **700톨** (-50톨)" in text
 
     broke = caught_reel(caught(species=thief, value=0, stolen=0))
-    assert "텅 비어" in reel_text(broke)
+    broke_text = reel_text(broke)
+    assert "텅 비어" in broke_text
+    assert "**12.34m** · 지갑이 텅" in broke_text
+    assert "-0" not in broke_text
 
 
 def test_reel_page_quotes_bottle_letter() -> None:

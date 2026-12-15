@@ -32,7 +32,7 @@ KOREAN: dict[str, str] = {
     "start": "시작",
     "Cast your line": "낚시 카드를 열고 바로 던집니다",
     "home": "홈",
-    "Open the fishing hub": "낚시 허브를 엽니다 (보관함·도감·순위·병 편지·낚싯대)",
+    "Open the fishing hub": "낚시 허브를 엽니다 (보관함·도감·랭킹·병 편지·낚싯대)",
     "spot": "낚시터",
     "Fishing spot": "낚시할 곳",
     "fish": "물고기",

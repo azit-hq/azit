@@ -183,7 +183,7 @@ async def home(
                 button(Key(APP, "storage", owner), "보관함", emoji="🧺"),
                 button(Key(APP, "aquarium", owner), "수족관", emoji="🐠"),
                 button(Key(APP, "dex", owner), "도감", emoji="📖"),
-                button(Key(APP, "rank", owner), "순위", emoji="🏆"),
+                button(Key(APP, "rank", owner), "랭킹", emoji="🏆"),
                 button(Key(APP, "letters", owner), "병 편지", emoji="🍾"),
             ),
             row(
