@@ -93,4 +93,4 @@ def test_group_line_shows_count_length_and_sale_range() -> None:
 
     line = group_line(yellowtail, money)
 
-    assert line == "🟣 **방어** · 3마리\n-# └ 45.0cm~72.0cm · 지금 팔면 1,800톨~2,400톨"
+    assert line == "🟣 **방어** · 3마리\n-# └ 45.0cm~72.0cm · 1,800톨~2,400톨"

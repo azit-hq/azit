@@ -183,7 +183,7 @@ async def test_home_is_a_hub_with_nav_row_and_green_cast() -> None:
         "보관함",
         "수족관",
         "도감",
-        "순위",
+        "랭킹",
         "병 편지",
         "낚시터",
         "낚싯대",
@@ -432,7 +432,7 @@ async def test_thief_info_shows_stolen_rice_as_negative() -> None:
     d = fishing_deps(f_species=AsyncMock(return_value=stats))
     view = await fishing_more.fish_info(d, interaction().user, 2)  # type: ignore[arg-type]
 
-    assert "**뺏어 가는 쌀** -10톨 ~ -80톨" in texts(view)
+    assert "**뺏어 가는 쌀** 최대 80톨" in texts(view)
 
 
 async def test_big_catch_posts_nothing_extra_to_the_channel() -> None:

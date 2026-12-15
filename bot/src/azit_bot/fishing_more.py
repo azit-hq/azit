@@ -1,4 +1,4 @@
-"""낚시 허브에서 들어가는 도감·물고기 정보·수족관·낚시터·낚싯대·순위·병 편지 화면"""
+"""낚시 허브에서 들어가는 도감·물고기 정보·수족관·낚시터·낚싯대·랭킹·병 편지 화면"""
 
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ async def fish_info(deps: Deps, user: User, species_id: int) -> discord.ui.Layou
     fields = [
         f"**길이** {format_length(species.min_length)} ~ {format_length(species.max_length)}",
         (
-            f"**뺏어 가는 쌀** -{money(stats.min_value)} ~ -{money(stats.max_value)}"
+            f"**뺏어 가는 쌀** 최대 {money(stats.max_value)}"
             if species.steals
             else f"**가치** {money(stats.min_value)} ~ {money(stats.max_value)}"
         ),
@@ -334,22 +334,45 @@ async def rod(deps: Deps, user: User, note: str | None = None) -> discord.ui.Lay
     ).view()
 
 
-async def rank(deps: Deps, user: User, species_id: int | None = None) -> discord.ui.LayoutView:
+async def rank(
+    deps: Deps, user: User, species_id: int | None = None, grade: str | None = None
+) -> discord.ui.LayoutView:
     data = await deps.fishing.dex(user.id)
+    found = [e for e in data.entries if e.server_count > 0]
+    if species_id is not None and grade is None:
+        picked = next((e.species.grade for e in found if e.species.id == species_id), None)
+        grade = picked
     caught = sorted(
-        (e for e in data.entries if e.server_count > 0),
+        (e for e in found if grade is None or e.species.grade == grade),
         key=lambda e: (-GRADE_ORDER[e.species.grade], e.species.name),
     )[:SELECT_LIMIT]
-    body = "물고기를 고르면 서버에서 제일 긴 기록을 보여 줘요."
-    footer = None
-    if species_id is None and caught:
+    if caught and all(e.species.id != species_id for e in caught):
         species_id = caught[0].species.id
-    if species_id is not None:
+    body = "등급과 물고기를 고르면 서버에서 제일 긴 기록을 보여 줘요."
+    footer = None
+    if species_id is not None and caught:
         card = ranking_card(await deps.fishing.ranking(user.id, species_id), user.id)
         body, footer = f"{card.title}\n{card.body}", card.footer
-    actions: tuple[discord.ui.Item, ...] = ()
+    actions: list[discord.ui.Item] = [
+        row(
+            select(
+                Key(APP, "rankgrade", user.id),
+                [discord.SelectOption(label="등급: 전체", value="all", default=grade is None)]
+                + [
+                    discord.SelectOption(
+                        label=f"등급: {label}",
+                        value=key,
+                        emoji=GRADE_EMOJIS[key],
+                        default=key == grade,
+                    )
+                    for key, label in GRADE_LABELS.items()
+                ],
+                placeholder="등급",
+            )
+        )
+    ]
     if caught:
-        actions = (
+        actions.append(
             row(
                 select(
                     Key(APP, "rank", user.id),
@@ -364,10 +387,10 @@ async def rank(deps: Deps, user: User, species_id: int | None = None) -> discord
                     ],
                     placeholder="물고기 고르기",
                 )
-            ),
+            )
         )
     return screen(
-        user, tab="rank", title="🏆 순위", body=body, footer=footer, actions=actions
+        user, tab="rank", title="🏆 랭킹", body=body, footer=footer, actions=tuple(actions)
     ).view()
 
 
@@ -619,6 +642,14 @@ async def on_enhance(press: Press) -> None:
 async def on_rank(press: Press) -> None:
     species = int(press.values[0]) if press.values and press.values[0].isdecimal() else None
     await press.show_from(lambda: rank(press.deps, press.user, species))
+
+
+@Router.route(APP, "rankgrade")
+async def on_rank_grade(press: Press) -> None:
+    grade = press.values[0] if press.values else "all"
+    await press.show_from(
+        lambda: rank(press.deps, press.user, None, None if grade == "all" else grade)
+    )
 
 
 @Router.route(APP, "letter")

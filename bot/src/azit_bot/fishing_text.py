@@ -119,10 +119,11 @@ def reel_page(
     species = fish.species
     if species.steals:
         accent = ACCENT_DANGER
+        size = f"**{format_length(fish.length)}**"
         headline = (
-            f"지갑을 물고 도망갔다! **-{money(fish.stolen)}**"
+            f"{size} · 지갑을 물고 도망갔다! **-{money(fish.stolen)}**"
             if fish.stolen > 0
-            else "지갑을 물고 도망가려 했지만 지갑이 텅 비어 있었어요."
+            else f"{size} · 지갑이 텅 비어 있어서 아무것도 뺏기지 않았어요."
         )
     else:
         accent = ACCENT_MUTED if species.is_junk else GRADE_ACCENTS[species.grade]
@@ -215,7 +216,7 @@ def dex_page_count(dex: Dex, grade: str | None = None) -> int:
 
 
 def ranking_card(ranking: Ranking, me: int | str | None = None) -> Card:
-    """어종별 최대 길이 순위입니다. `me`가 순위 안에 있으면 바닥 글에 적습니다."""
+    """어종별 최대 길이 랭킹입니다. `me`가 랭킹 안에 있으면 바닥 글에 적습니다."""
     lines = [
         f"{_rank_mark(rank)} **{format_length(entry.max_length)}** <@{entry.user_id}>"
         for rank, entry in enumerate(ranking.entries, start=1)
@@ -223,7 +224,7 @@ def ranking_card(ranking: Ranking, me: int | str | None = None) -> Card:
     mine = next(
         (rank for rank, e in enumerate(ranking.entries, start=1) if e.user_id == str(me)), None
     )
-    footer = None if me is None else (f"내 순위: {mine}위" if mine else "내 순위: 순위 밖")
+    footer = None if me is None else (f"내 랭킹: {mine}위" if mine else "내 랭킹: 랭킹 밖")
     return Card(
         f"{stack_emoji(ranking.species)} {fish_title(ranking.species)} · 최대 길이",
         "\n".join(lines) or "아직 잡은 사람이 없습니다.",
