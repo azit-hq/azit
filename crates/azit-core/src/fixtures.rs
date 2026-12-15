@@ -3,7 +3,7 @@ use chrono::FixedOffset;
 use crate::checkin::CheckinReward;
 use crate::coinflip::CoinflipRules;
 use crate::fishing::{CastTimingRules, CatchRules, GRADE_COUNT};
-use crate::fishing_economy::{EnhanceRules, SaleTier};
+use crate::fishing_economy::EnhanceRules;
 use crate::fishing_social::{BottleRules, DuelRules};
 use crate::game::BetLimits;
 use crate::wallet::TransferLimits;
@@ -42,8 +42,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("fishing.grade_values", "5,12,40,120,1500,5000"),
     ("fishing.first_catch_multiplier", "5"),
     ("fishing.todays_fish_bonus", "100"),
-    ("fishing.sale_tier_limits", "400,800"),
-    ("fishing.sale_tier_bps", "10000,5000,2000"),
     ("fishing.enhance_base_cost", "200"),
     ("fishing.enhance_cost_growth_bps", "16000"),
     ("fishing.enhance_success_start_bps", "9000"),
@@ -135,24 +133,6 @@ pub const DUEL_RULES: DuelRules = DuelRules {
     duration_seconds: 1_800,
 };
 
-/// 하루 판매 체감: 0~400 1배, 400~800 0.5배, 800 초과 0.2배
-pub fn sale_tiers() -> Vec<SaleTier> {
-    vec![
-        SaleTier {
-            up_to: Some(400),
-            bps: 10_000,
-        },
-        SaleTier {
-            up_to: Some(800),
-            bps: 5_000,
-        },
-        SaleTier {
-            up_to: None,
-            bps: 2_000,
-        },
-    ]
-}
-
 /// [`SETTINGS`] 뒤에 `overrides`를 이어 붙입니다. 같은 키는 뒤의 값이 이깁니다.
 pub fn with<'a>(
     overrides: &'a [(&'a str, &'a str)],
@@ -190,7 +170,6 @@ mod tests {
         assert_eq!(fishing.timing, CAST_TIMING);
         assert_eq!(fishing.grade_values, GRADE_VALUES);
         assert_eq!(fishing.enhance, ENHANCE_RULES);
-        assert_eq!(fishing.sale_tiers, sale_tiers());
         assert_eq!(fishing.bottle, BOTTLE_RULES);
         assert_eq!(fishing.duel, DUEL_RULES);
     }

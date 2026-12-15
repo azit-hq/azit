@@ -150,13 +150,6 @@ def balance_line(
     return text
 
 
-def item_line(title: str, sub: str | None = None) -> str:
-    """목록 한 칸입니다. 굵은 이름 아래 작은 글씨로 세부를 적습니다."""
-    if sub is None:
-        return f"**{title}**"
-    return f"**{title}**\n-# └ {sub}"
-
-
 def gauge(held: int, capacity: int) -> str:
     """보관함처럼 찬 정도를 막대로 보여 줍니다. (예: ▰▰▰▱▱▱▱▱▱▱ `3 / 10`)"""
     filled = 0 if capacity <= 0 else min(GAUGE_WIDTH, held * GAUGE_WIDTH // capacity)

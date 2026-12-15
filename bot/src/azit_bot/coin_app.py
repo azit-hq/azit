@@ -9,7 +9,6 @@ import discord
 
 from azit_bot.api import ApiError, Bet, CoinflipResult, Side
 from azit_bot.router import Deps, Key, Press, Router, button
-from azit_bot.sale_text import Money, format_bps
 from azit_bot.ui import (
     ACCENT_BAD,
     ACCENT_COIN,
@@ -22,6 +21,7 @@ from azit_bot.ui import (
     notice,
     row,
 )
+from azit_bot.units import Money, format_bps
 
 APP = "coin"
 ALL_IN_WORDS = frozenset({"올인", "모두", "전부", "all", "ㅇㅇ", "ㅁㄷ"})

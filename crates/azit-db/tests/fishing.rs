@@ -301,7 +301,7 @@ async fn full_storage_blocks_casting(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
-async fn selling_diminishes_after_daily_tier(pool: PgPool) {
+async fn selling_pays_the_full_value(pool: PgPool) {
     add_species(&pool, "carp", 300, 300).await;
     let mut settings = settings();
     settings.first_catch_multiplier = 0;
@@ -314,18 +314,16 @@ async fn selling_diminishes_after_daily_tier(pool: PgPool) {
     assert_eq!(storage.stacks[0].value, 300);
 
     let mut tx = pool.begin().await.unwrap();
-    let sale = fishing_shop::sell(&mut tx, ALICE, SellTarget::All, day(), &settings)
+    let sale = fishing_shop::sell(&mut tx, ALICE, SellTarget::All, &settings)
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert_eq!((sale.sold, sale.raw), (3, 900));
-    // 400까지 1배, 800까지 0.5배, 나머지 0.2배
-    assert_eq!(sale.payout, 400 + 200 + 20);
-    assert_eq!(wallet::balance(&pool, ALICE).await.unwrap(), 620);
+    assert_eq!((sale.sold, sale.payout), (3, 900));
+    assert_eq!(wallet::balance(&pool, ALICE).await.unwrap(), 900);
 
     let mut tx = pool.begin().await.unwrap();
     assert!(matches!(
-        fishing_shop::sell(&mut tx, ALICE, SellTarget::All, day(), &settings).await,
+        fishing_shop::sell(&mut tx, ALICE, SellTarget::All, &settings).await,
         Err(FishError::FishNotFound)
     ));
     drop(tx);

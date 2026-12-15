@@ -19,7 +19,6 @@ from azit_bot.fishing_api import (
     Sale,
     SaleGrade,
     SalePlan,
-    SaleStatus,
     Species,
     Spot,
     Spots,
@@ -30,7 +29,6 @@ from azit_bot.fishing_api import (
 from azit_bot.router import Key, Router
 
 NOW = datetime(2026, 12, 12, tzinfo=UTC)
-SALE = SaleStatus(sold_today=0, current_bps=10_000, tiers=[], resets_at=NOW)
 CARP = Species(
     id=2,
     name="붕어",
@@ -53,10 +51,8 @@ def storage() -> Storage:
         next_upgrade_cost=1000,
         rod_level=0,
         next_enhance=None,
-        sale=SALE,
         sell_all_value=300,
-        sell_all_parts=[],
-        stacks=[Stack(species=CARP, length=250, quantity=2, value=150, sale_value=150)],
+        stacks=[Stack(species=CARP, length=250, quantity=2, value=150)],
     )
 
 
@@ -79,17 +75,14 @@ def spots(*extra: Spot) -> Spots:
 
 def plan(token: str = "ab12") -> SalePlan:
     grades = [
-        SaleGrade(grade=g, included=g == "common", count=2 if g == "common" else 0, raw=0)
+        SaleGrade(grade=g, included=g == "common", count=2 if g == "common" else 0, value=0)
         for g in ("common", "uncommon", "rare", "epic", "legendary", "mythic")
     ]
     return SalePlan(
         grades=grades,
         protected=1,
         count=1,
-        raw=150,
         payout=150,
-        parts=[],
-        sale=SALE,
         token=token,
     )
 
@@ -116,11 +109,9 @@ def reel() -> Reel:
         server_record=False,
         first_catch_bonus=0,
         todays_fish_bonus=0,
-        sale_value=150,
-        sale_parts=[],
         announce=False,
     )
-    return Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None, sale=SALE)
+    return Reel(outcome="caught", fish=fish, bottle=None, duel_id=None, balance=None)
 
 
 def duel(status: str = "pending") -> Duel:
@@ -222,7 +213,7 @@ async def test_second_reel_of_a_finished_cast_is_ignored() -> None:
 
 
 async def test_sale_screen_sells_exactly_the_planned_token() -> None:
-    sale = Sale(sold=1, raw=150, payout=150, balance=5150, parts=[], sale=SALE)
+    sale = Sale(sold=1, payout=150, balance=5150)
     d = fishing_deps(f_sell_by_rule=AsyncMock(return_value=sale))
     view = await fishing_storage.sale(d, interaction().user, fishing_storage.Rule(1, None, True))
     sold = [i for i in ids(view) if i.startswith("az1:fish:sold:")]

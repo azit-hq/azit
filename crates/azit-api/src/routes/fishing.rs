@@ -10,9 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use azit_core::fishing::{GRADE_COUNT, Grade, ReelOutcome, SpeciesId, fish_value, grade_odds_ppm};
-use azit_core::fishing_economy::{
-    current_tier, enhance_cost, enhance_success_bps, sale_parts, sale_preview,
-};
+use azit_core::fishing_economy::{enhance_cost, enhance_success_bps};
 use azit_core::fishing_sale::{self, SaleRule};
 use azit_core::fishing_settings::FishingSettings;
 use azit_core::user::UserId;
@@ -101,10 +99,6 @@ pub struct CaughtView {
     pub todays_fish_bonus: i64,
     /// 쌀을 뺏어 가는 물고기에게 뺏긴 금액
     pub stolen: i64,
-    /// 지금 이 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용, 보관함에 안 들어가면 0)
-    pub sale_value: i64,
-    /// 지금 팔면 가치가 체감 구간에 어떻게 나뉘는지 (보관함에 안 들어가면 빈 목록)
-    pub sale_parts: Vec<SalePartView>,
     /// 채널에 알릴 만한지
     pub announce: bool,
 }
@@ -129,8 +123,6 @@ pub struct ReelResponse {
     pub duel_id: Option<Uuid>,
     /// 보상을 받았으면 받은 뒤 잔액
     pub balance: Option<i64>,
-    /// 오늘 판매 체감 상태
-    pub sale: SaleStatusView,
 }
 
 /// 보관함의 물고기 한 묶음
@@ -140,10 +132,8 @@ pub struct StackView {
     /// 길이 (0.1cm)
     pub length: i32,
     pub quantity: i64,
-    /// 한 마리 가치 (판매 체감 전)
+    /// 한 마리 가치
     pub value: i64,
-    /// 지금 이 묶음에서 한 마리만 팔면 받는 금액 (오늘 판매 체감 적용)
-    pub sale_value: i64,
 }
 
 /// 다음 강화 정보
@@ -169,34 +159,9 @@ pub struct StorageResponse {
     pub rod_level: Option<u32>,
     /// 최고 단계면 None
     pub next_enhance: Option<EnhanceInfo>,
-    /// 오늘 판매 체감 상태
-    pub sale: SaleStatusView,
-    /// 지금 전부 팔면 받는 금액 (오늘 판매 체감 적용)
+    /// 지금 전부 팔면 받는 금액
     pub sell_all_value: i64,
-    /// 지금 전부 팔면 가치가 체감 구간에 어떻게 나뉘는지
-    pub sell_all_parts: Vec<SalePartView>,
     pub stacks: Vec<StackView>,
-}
-
-/// 오늘 판매 체감 상태
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct SaleStatusView {
-    /// 오늘 판매한 가치 합계 (체감 전)
-    pub sold_today: i64,
-    /// 다음에 파는 물고기가 받는 비율 (bps)
-    pub current_bps: u32,
-    pub tiers: Vec<SaleTierView>,
-    /// 판매 합계가 초기화되는 시각
-    pub resets_at: DateTime<Utc>,
-}
-
-/// 판매 가치 중 한 체감 구간에 들어간 몫
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct SalePartView {
-    /// 이 구간에 들어간 가치 (체감 전)
-    pub raw: i64,
-    /// 받는 비율 (bps)
-    pub bps: u32,
 }
 
 /// 판매 요청
@@ -240,12 +205,8 @@ pub struct SalePlanResponse {
     /// 기준에는 맞지만 어종별 제일 긴 1마리라서 남기는 수
     pub protected: i64,
     pub count: i64,
-    /// 체감 전 가치 합계
-    pub raw: i64,
     /// 지금 팔면 받는 금액
     pub payout: i64,
-    pub parts: Vec<SalePartView>,
-    pub sale: SaleStatusView,
     /// 판매 요청에 그대로 넣는 표식. 그사이 보관함이 바뀌면 판매가 거절됩니다.
     pub token: String,
 }
@@ -257,22 +218,16 @@ pub struct SaleGradeView {
     /// 규칙에 들어 있는 등급인지
     pub included: bool,
     pub count: i64,
-    /// 체감 전 가치 합계
-    pub raw: i64,
+    /// 가치 합계
+    pub value: i64,
 }
 
 /// 판매 응답
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct SellResponse {
     pub sold: i64,
-    /// 체감 전 가치 합계
-    pub raw: i64,
     pub payout: i64,
     pub balance: i64,
-    /// 이번 판매 가치가 체감 구간에 어떻게 나뉘었는지
-    pub parts: Vec<SalePartView>,
-    /// 판매 뒤 오늘 판매 체감 상태
-    pub sale: SaleStatusView,
 }
 
 /// 업그레이드·구매 응답
@@ -442,17 +397,6 @@ pub struct FishingOddsResponse {
     pub bottle_catch_bps: u32,
     /// 최고 단계면 None
     pub next_enhance: Option<EnhanceInfo>,
-    /// 하루 판매 체감 구간
-    pub sale_tiers: Vec<SaleTierView>,
-}
-
-/// 하루 판매 체감 구간 하나
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct SaleTierView {
-    /// 오늘 판 가치(체감 전)가 이 값까지인 구간 (마지막 구간은 None)
-    pub up_to: Option<i64>,
-    /// 받는 비율 (bps)
-    pub bps: u32,
 }
 
 /// 오늘의 물고기 응답
@@ -573,22 +517,18 @@ pub async fn reel(
         async |conn: &mut PgConnection| {
             let now = Utc::now();
             let settings = settings::fishing(conn).await?;
-            let (day, resets_at) = settings::day_bounds(conn, now).await?;
+            let (day, _) = settings::day_bounds(conn, now).await?;
             let reel = fishing::reel(conn, user, cast_id, now, day, &settings).await?;
-            let sold_today = fishing_shop::sold_today(conn, user, day).await?;
             to_value(ReelResponse {
                 outcome: match reel.outcome {
                     ReelOutcome::TooEarly => Outcome::TooEarly,
                     ReelOutcome::Caught => Outcome::Caught,
                     ReelOutcome::Missed => Outcome::Missed,
                 },
-                fish: reel
-                    .fish
-                    .map(|fish| caught_view(fish, sold_today, &settings)),
+                fish: reel.fish.map(caught_view),
                 bottle: reel.bottle.map(bottle_view),
                 duel_id: reel.duel_id,
                 balance: reel.balance,
-                sale: sale_status(sold_today, resets_at, &settings),
             })
         },
     )
@@ -613,8 +553,6 @@ pub async fn get_storage(
 ) -> Result<Json<StorageResponse>, ApiError> {
     let mut conn = state.pool.acquire().await?;
     let settings = settings::fishing(&mut conn).await?;
-    let (day, resets_at) = settings::day_bounds(&mut conn, Utc::now()).await?;
-    let sold_today = fishing_shop::sold_today(&mut conn, user, day).await?;
     drop(conn);
     let storage = fishing::storage(&state.pool, user, &settings).await?;
     let total = storage
@@ -632,14 +570,8 @@ pub async fn get_storage(
         next_upgrade_cost: level_cost(&settings.storage_costs, storage.level),
         rod_level: storage.rod_level,
         next_enhance: next_enhance(storage.rod_level.unwrap_or(0), &settings),
-        sale: sale_status(sold_today, resets_at, &settings),
-        sell_all_value: sale_value(total, sold_today, &settings),
-        sell_all_parts: part_views(total, sold_today, &settings),
-        stacks: storage
-            .stacks
-            .into_iter()
-            .map(|stack| stack_view(stack, sold_today, &settings))
-            .collect(),
+        sell_all_value: total,
+        stacks: storage.stacks.into_iter().map(stack_view).collect(),
     }))
 }
 
@@ -665,9 +597,8 @@ pub async fn plan_sale(
     let rule = sale_rule(&req)?;
     let mut conn = state.pool.acquire().await?;
     let settings = settings::fishing(&mut conn).await?;
-    let (day, resets_at) = settings::day_bounds(&mut conn, Utc::now()).await?;
     drop(conn);
-    let found = fishing_shop::plan_rule_sale(&state.pool, user, &rule, day, &settings).await?;
+    let found = fishing_shop::plan_rule_sale(&state.pool, user, &rule, &settings).await?;
     let every_grade = SaleRule {
         grades: [true; GRADE_COUNT],
         ..rule
@@ -679,13 +610,13 @@ pub async fn plan_sale(
             .picks
             .iter()
             .filter(|pick| found.candidates[pick.index].grade == grade);
-        let (mut count, mut raw) = (0_i64, 0_i64);
+        let (mut count, mut value) = (0_i64, 0_i64);
         for pick in picks {
             count += pick.quantity;
-            raw = found.candidates[pick.index]
+            value = found.candidates[pick.index]
                 .value
                 .checked_mul(pick.quantity)
-                .and_then(|value| raw.checked_add(value))
+                .and_then(|total| value.checked_add(total))
                 .ok_or(FishError::Overflow)?;
         }
         if count > 0 {
@@ -693,11 +624,11 @@ pub async fn plan_sale(
                 grade: grade.key().to_owned(),
                 included: rule.grades[grade.index()],
                 count,
-                raw,
+                value,
             });
         }
     }
-    let (count, raw) = found
+    let (count, payout) = found
         .plan
         .picks
         .iter()
@@ -712,15 +643,12 @@ pub async fn plan_sale(
         grades: groups,
         protected: found.plan.protected,
         count,
-        raw,
-        payout: sale_value(raw, found.sold_before, &settings),
-        parts: part_views(raw, found.sold_before, &settings),
-        sale: sale_status(found.sold_before, resets_at, &settings),
+        payout,
         token: format!("{:016x}", found.token),
     }))
 }
 
-/// 물고기를 팝니다. 하루 판매액이 많을수록 받는 돈이 줄어듭니다.
+/// 물고기를 팝니다.
 #[utoipa::path(
     post,
     path = "/v1/fishing/sell",
@@ -764,15 +692,11 @@ pub async fn sell(
         &hash,
         async |conn: &mut PgConnection| {
             let settings = settings::fishing(conn).await?;
-            let (day, resets_at) = settings::day_bounds(conn, Utc::now()).await?;
-            let sale = fishing_shop::sell(conn, user, target, day, &settings).await?;
+            let sale = fishing_shop::sell(conn, user, target, &settings).await?;
             to_value(SellResponse {
                 sold: sale.sold,
-                raw: sale.raw,
                 payout: sale.payout,
                 balance: sale.balance,
-                parts: part_views(sale.raw, sale.sold_today - sale.raw, &settings),
-                sale: sale_status(sale.sold_today, resets_at, &settings),
             })
         },
     )
@@ -1228,7 +1152,6 @@ pub async fn get_odds(
         variant_bps: settings.catch.variant_bps,
         bottle_catch_bps: settings.bottle.catch_bps,
         next_enhance: next_enhance(rod_level, &settings),
-        sale_tiers: tier_views(&settings),
     }))
 }
 
@@ -1298,44 +1221,6 @@ fn sale_rule(body: &SaleRuleBody) -> Result<SaleRule, ApiError> {
     })
 }
 
-fn sale_value(raw: i64, sold_today: i64, settings: &FishingSettings) -> i64 {
-    sale_preview(raw, sold_today, &settings.sale_tiers).unwrap_or(0)
-}
-
-fn part_views(raw: i64, sold_today: i64, settings: &FishingSettings) -> Vec<SalePartView> {
-    sale_parts(raw, sold_today, &settings.sale_tiers)
-        .into_iter()
-        .map(|part| SalePartView {
-            raw: part.raw,
-            bps: part.bps,
-        })
-        .collect()
-}
-
-fn sale_status(
-    sold_today: i64,
-    resets_at: DateTime<Utc>,
-    settings: &FishingSettings,
-) -> SaleStatusView {
-    SaleStatusView {
-        sold_today,
-        current_bps: current_tier(sold_today, &settings.sale_tiers).map_or(0, |tier| tier.bps),
-        tiers: tier_views(settings),
-        resets_at,
-    }
-}
-
-fn tier_views(settings: &FishingSettings) -> Vec<SaleTierView> {
-    settings
-        .sale_tiers
-        .iter()
-        .map(|tier| SaleTierView {
-            up_to: tier.up_to,
-            bps: tier.bps,
-        })
-        .collect()
-}
-
 fn level_cost(costs: &[i64], level: u32) -> Option<i64> {
     usize::try_from(level)
         .ok()
@@ -1366,15 +1251,7 @@ fn species_view(info: SpeciesInfo) -> SpeciesView {
     }
 }
 
-fn caught_view(fish: CaughtFish, sold_today: i64, settings: &FishingSettings) -> CaughtView {
-    let (sale_value, sale_parts) = if fish.species.species.steals {
-        (0, Vec::new())
-    } else {
-        (
-            sale_value(fish.value, sold_today, settings),
-            part_views(fish.value, sold_today, settings),
-        )
-    };
+fn caught_view(fish: CaughtFish) -> CaughtView {
     CaughtView {
         species: species_view(fish.species),
         length: fish.length,
@@ -1385,8 +1262,6 @@ fn caught_view(fish: CaughtFish, sold_today: i64, settings: &FishingSettings) ->
         first_catch_bonus: fish.first_catch_bonus,
         todays_fish_bonus: fish.todays_fish_bonus,
         stolen: fish.stolen,
-        sale_value,
-        sale_parts,
         announce: fish.announce,
     }
 }
@@ -1400,9 +1275,8 @@ fn bottle_view(bottle: FoundBottle) -> BottleView {
     }
 }
 
-fn stack_view(stack: FishStack, sold_today: i64, settings: &FishingSettings) -> StackView {
+fn stack_view(stack: FishStack) -> StackView {
     StackView {
-        sale_value: sale_value(stack.value, sold_today, settings),
         species: species_view(stack.species),
         length: stack.length,
         quantity: stack.quantity,

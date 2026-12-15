@@ -88,15 +88,15 @@ def page_of(groups: list[FishGroup], page: int) -> list[FishGroup]:
 def group_line(group: FishGroup, money: Money) -> str:
     """굵은 이름 줄과 작은 세부 줄입니다. (예: 🟣 **방어** · 3마리 / └ 45.0cm~72.0cm · 1,800톨)"""
     lengths = format_length(group.longest.length)
-    sales = money(group.longest.sale_value)
+    price = money(group.longest.value)
     if len(group.stacks) > 1:
         lengths = f"{format_length(group.shortest.length)}~{lengths}"
-        low = min(s.sale_value for s in group.stacks)
-        high = max(s.sale_value for s in group.stacks)
-        sales = money(high) if low == high else f"{money(low)}~{money(high)}"
+        low = min(s.value for s in group.stacks)
+        high = max(s.value for s in group.stacks)
+        price = money(high) if low == high else f"{money(low)}~{money(high)}"
     return (
         f"{stack_emoji(group.species)} **{fish_title(group.species)}** · {group.quantity:,}마리\n"
-        f"-# └ {lengths} · {sales}"
+        f"-# └ {lengths} · {price}"
     )
 
 

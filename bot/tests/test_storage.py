@@ -1,7 +1,5 @@
 from types import SimpleNamespace
 
-from sale_status import full, sale_status
-
 from azit_bot.fishing_api import Species, Stack, Storage
 from azit_bot.storage_text import (
     arrange,
@@ -34,7 +32,7 @@ def species(species_id: int, name: str, grade: str = "common", **extra: object) 
 
 
 def stack(fish: Species, length: int, quantity: int = 1, value: int = 100) -> Stack:
-    return Stack(species=fish, length=length, quantity=quantity, value=value, sale_value=value)
+    return Stack(species=fish, length=length, quantity=quantity, value=value)
 
 
 YELLOWTAIL = species(1, "방어", "epic")
@@ -61,9 +59,7 @@ def storage(rows: list[Stack] | None = None) -> Storage:
         next_upgrade_cost=1000,
         rod_level=3,
         next_enhance=None,
-        sale=sale_status(),
         sell_all_value=6660,
-        sell_all_parts=full(6660),
         stacks=rows,
     )
 

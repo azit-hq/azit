@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -37,12 +37,8 @@ pub enum SellTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SaleResult {
     pub sold: i64,
-    /// 체감 전 가치 합계
-    pub raw: i64,
     pub payout: i64,
     pub balance: i64,
-    /// 이번 판매까지 더한 오늘 판매 가치 합계
-    pub sold_today: i64,
 }
 
 /// 단계 업그레이드·구매 결과
@@ -81,38 +77,20 @@ pub struct Aquarium {
 }
 
 /// 물고기를 팝니다. 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
-///
-/// # Arguments
-/// - `day`: 하루 판매액을 묶는 날짜 (출석 기준 시간대)
 pub async fn sell(
     conn: &mut PgConnection,
     user: UserId,
     target: SellTarget,
-    day: NaiveDate,
     settings: &FishingSettings,
 ) -> Result<SaleResult, FishError> {
     lock_fisher(conn, user).await?;
     let stacks = fish_stacks(conn, user, true, settings.catch.price_scale_bps).await?;
-    sqlx::query!(
-        "INSERT INTO fishing_daily (user_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        user.0,
-        day
-    )
-    .execute(&mut *conn)
-    .await?;
-    let sold_before = sqlx::query_scalar!(
-        "SELECT sold_raw FROM fishing_daily WHERE user_id = $1 AND day = $2 FOR UPDATE",
-        user.0,
-        day
-    )
-    .fetch_one(&mut *conn)
-    .await?;
     let picked: Vec<(&FishStack, i64)> = match target {
         SellTarget::All => stacks.iter().map(|s| (s, s.quantity)).collect(),
         SellTarget::Rule { rule, token } => {
             let candidates = sale_candidates(&stacks);
             let plan = plan_sale(&candidates, &rule);
-            if sale_token(&candidates, &plan, sold_before) != token {
+            if sale_token(&candidates, &plan) != token {
                 return Err(FishError::StaleSale);
             }
             plan.picks
@@ -140,7 +118,7 @@ pub async fn sell(
     }
 
     let ref_id = Uuid::new_v4();
-    let mut raw: i64 = 0;
+    let mut value: i64 = 0;
     let mut sold: i64 = 0;
     for (stack, quantity) in &picked {
         inventory::take_variant(
@@ -153,20 +131,18 @@ pub async fn sell(
             ref_id,
         )
         .await?;
-        raw = stack
+        value = stack
             .value
             .checked_mul(*quantity)
-            .and_then(|value| raw.checked_add(value))
+            .and_then(|total| value.checked_add(total))
             .ok_or(FishError::Overflow)?;
         sold += quantity;
     }
 
     let balance = lock_wallet(conn, user).await?;
-    let sale = fishing_economy::sell(user, raw, sold_before, balance, &settings.sale_tiers)
-        .map_err(|err| match err {
-            SaleError::InvalidTiers => FishError::InvalidSettings,
-            SaleError::NegativeValue | SaleError::BalanceOverflow => FishError::Overflow,
-        })?;
+    let sale = fishing_economy::sell(user, value, balance).map_err(|err| match err {
+        SaleError::NegativeValue | SaleError::BalanceOverflow => FishError::Overflow,
+    })?;
     let balance = match &sale.entry {
         Some(entry) => {
             apply_entry(conn, entry, ref_id).await?;
@@ -174,47 +150,32 @@ pub async fn sell(
         }
         None => balance,
     };
-    let sold_today = sold_before.saturating_add(raw);
-    sqlx::query!(
-        "UPDATE fishing_daily SET sold_raw = $3 WHERE user_id = $1 AND day = $2",
-        user.0,
-        day,
-        sold_today
-    )
-    .execute(&mut *conn)
-    .await?;
 
     Ok(SaleResult {
         sold,
-        raw,
         payout: sale.payout,
         balance,
-        sold_today,
     })
 }
 
 /// 판매 규칙을 지금 보관함에 적용해 봅니다. 돈과 물고기는 움직이지 않습니다.
 ///
-/// 돌려주는 표식을 [`SellTarget::Rule`]에 넣으면 그사이 보관함이나 오늘 판매액이 바뀌었을 때
-/// 팔지 않습니다.
+/// 돌려주는 표식을 [`SellTarget::Rule`]에 넣으면 그사이 보관함이 바뀌었을 때 팔지 않습니다.
 pub async fn plan_rule_sale(
     pool: &PgPool,
     user: UserId,
     rule: &SaleRule,
-    day: NaiveDate,
     settings: &FishingSettings,
 ) -> Result<RulePlan, FishError> {
     let mut conn = pool.acquire().await?;
     let stacks = fish_stacks(&mut conn, user, false, settings.catch.price_scale_bps).await?;
-    let sold_before = sold_today(&mut conn, user, day).await?;
     let candidates = sale_candidates(&stacks);
     let plan = plan_sale(&candidates, rule);
-    let token = sale_token(&candidates, &plan, sold_before);
+    let token = sale_token(&candidates, &plan);
     Ok(RulePlan {
         stacks,
         candidates,
         plan,
-        sold_before,
         token,
     })
 }
@@ -225,24 +186,7 @@ pub struct RulePlan {
     pub stacks: Vec<FishStack>,
     pub candidates: Vec<SaleCandidate>,
     pub plan: SalePlan,
-    pub sold_before: i64,
     pub token: u64,
-}
-
-/// 오늘 이미 판 가치 합계(체감 전)를 조회합니다.
-pub async fn sold_today(
-    conn: &mut PgConnection,
-    user: UserId,
-    day: NaiveDate,
-) -> Result<i64, sqlx::Error> {
-    let sold = sqlx::query_scalar!(
-        "SELECT sold_raw FROM fishing_daily WHERE user_id = $1 AND day = $2",
-        user.0,
-        day
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(sold.unwrap_or(0))
 }
 
 /// 보관함을 다음 단계로 올립니다.

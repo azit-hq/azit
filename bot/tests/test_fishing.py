@@ -3,7 +3,6 @@ import json
 import httpx
 import pytest
 from fakes import texts
-from sale_status import sale_status
 
 from azit_bot.api import ApiError, AzitClient
 from azit_bot.fishing_api import (
@@ -30,8 +29,8 @@ from azit_bot.fishing_text import (
     reel_page,
     species_label,
 )
-from azit_bot.sale_text import format_bps
 from azit_bot.ui import ACCENT_DANGER, ACCENT_MUTED
+from azit_bot.units import format_bps
 
 KEY = "k" * 32
 HEADER = "🎣 <@1>님의 낚시 · 강"
@@ -147,12 +146,8 @@ def test_species_label() -> None:
 
 
 def test_reel_page_for_misses() -> None:
-    early = Reel(
-        sale=sale_status(), outcome="too_early", fish=None, bottle=None, duel_id=None, balance=None
-    )
-    missed = Reel(
-        sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id=None, balance=None
-    )
+    early = Reel(outcome="too_early", fish=None, bottle=None, duel_id=None, balance=None)
+    missed = Reel(outcome="missed", fish=None, bottle=None, duel_id=None, balance=None)
 
     early_page = reel_page(early, money)
     missed_page = reel_page(missed, money)
@@ -172,8 +167,6 @@ def caught(**overrides: object) -> CaughtFish:
         "server_record": True,
         "first_catch_bonus": 250,
         "todays_fish_bonus": 0,
-        "sale_value": 50,
-        "sale_parts": [{"raw": 50, "bps": 10_000}],
         "announce": False,
     }
     fields.update(overrides)
@@ -186,7 +179,6 @@ def reel_text(reel: Reel, **kwargs: object) -> str:
 
 def caught_reel(fish: CaughtFish | None = None, **overrides: object) -> Reel:
     fields: dict[str, object] = {
-        "sale": sale_status(),
         "outcome": "caught",
         "fish": fish or caught(),
         "bottle": None,
@@ -378,9 +370,7 @@ def test_duel_progress_is_from_my_side() -> None:
 
 
 def test_reel_page_appends_duel_line() -> None:
-    missed = Reel(
-        sale=sale_status(), outcome="missed", fish=None, bottle=None, duel_id="d1", balance=None
-    )
+    missed = Reel(outcome="missed", fish=None, bottle=None, duel_id="d1", balance=None)
 
     text = reel_text(missed, duel_line="⚔️ 점수")
 
