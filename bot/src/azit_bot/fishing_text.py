@@ -170,7 +170,7 @@ def letter_page(bottle: Bottle, finder_id: int) -> Page:
         title=f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지",
         accent=ACCENT_WATER,
         body=body,
-        footer=f"<@{finder_id}>님이 건졌어요",
+        footer=f"<@{finder_id}>님이 건졌어요 · #{bottle.id}",
         actions=actions,
     )
 

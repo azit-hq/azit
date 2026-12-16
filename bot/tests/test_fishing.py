@@ -259,7 +259,7 @@ def test_reel_page_announces_bottle_without_letter() -> None:
 def test_letter_page_shows_read_button_only_for_truncated_letters() -> None:
     short = Bottle(id=1, thrower_id="42", message="안녕", truncated=False, gift=0)
     view = letter_page(short, 7).view()
-    assert ">>> 안녕" in texts(view) and "<@7>님이 건졌어요" in texts(view)
+    assert ">>> 안녕" in texts(view) and "<@7>님이 건졌어요 · #1" in texts(view)
     assert buttons(view) == []
 
     long = Bottle(id=2, thrower_id="42", message="앞부분", truncated=True, gift=0)
