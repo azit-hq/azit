@@ -388,8 +388,8 @@ async def test_letters_list_and_private_read() -> None:
     view = await fishing_more.letters(d, interaction().user)  # type: ignore[arg-type]
 
     assert "내가 띄운 편지 1통 · 건진 편지 1통" in texts(view)
-    assert "📤 <t:" in texts(view) and "🌊 떠다니는 중" in texts(view)
-    assert "📥 <t:" in texts(view) and "<@2> · 안녕" in texts(view)
+    assert "📤 **#5** · <t:" in texts(view) and "🌊 떠다니는 중" in texts(view)
+    assert "📥 **#4** · <t:" in texts(view) and "<@2> · 안녕" in texts(view)
     assert "비밀" not in texts(view)
 
     p = press(Key("fish", "readletter", 1), d, values=["4"])

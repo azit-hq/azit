@@ -456,10 +456,15 @@ def _letter_line(bottle: BottleRecord, me: str) -> str:
     if bottle.thrower_id == me:
         stamp = int(bottle.thrown_at.timestamp())
         if bottle.found_by is None:
-            return f"📤 <t:{stamp}:d> · 🌊 떠다니는 중"
-        return f"📤 <t:{stamp}:d> · 🎣 <@{bottle.found_by}> · {_preview(bottle.message)}"
+            return f"📤 **#{bottle.id}** · <t:{stamp}:d> · 🌊 떠다니는 중"
+        return (
+            f"📤 **#{bottle.id}** · <t:{stamp}:d> · 🎣 <@{bottle.found_by}> · "
+            f"{_preview(bottle.message)}"
+        )
     stamp = int(bottle.found_at.timestamp()) if bottle.found_at is not None else 0
-    return f"📥 <t:{stamp}:d> · <@{bottle.thrower_id}> · {_preview(bottle.message)}"
+    return (
+        f"📥 **#{bottle.id}** · <t:{stamp}:d> · <@{bottle.thrower_id}> · {_preview(bottle.message)}"
+    )
 
 
 def _letter_label(bottle: BottleRecord, me: str) -> str:
