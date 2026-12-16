@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rod_fail_streak FROM fishers WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rod_fail_streak",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fishers",
+            "name": "rod_fail_streak"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "014d98ce6b1211016de195832c1da8103b33e56f4ea56351442ddee88e70ebc9"
+}

@@ -36,6 +36,7 @@ from azit_bot.ui import (
     pager,
     row,
 )
+from azit_bot.units import format_bps
 
 # 수족관·낚시터 줄에 버튼을 붙이는 최대 수입니다. 메시지 컴포넌트 한도(40개) 안에 들어갑니다.
 ROW_LIMIT = 6
@@ -299,13 +300,14 @@ async def rod(deps: Deps, user: User, note: str | None = None) -> discord.ui.Lay
     enhance = storage.next_enhance
     if level is not None and enhance is not None:
         risk = (
-            "실패하면 **1단계 내려가요**"
-            if enhance.drops_on_failure
+            f"실패하면 **{format_bps(enhance.drop_bps)} 확률로 1단계 내려가요**"
+            if enhance.drop_bps > 0
             else "실패해도 단계는 그대로예요"
         )
         lines.append(
-            f"다음 강화 +{level} → +{level + 1} · "
-            f"성공 확률 **{enhance.success_bps / 100:g}%**\n{risk}"
+            f"다음 강화 +{level} → +{level + 1}\n"
+            f"실패 {enhance.fail_streak}/{enhance.pity_limit} · "
+            f"다음 성공률 **{format_bps(enhance.success_bps)}**\n{risk}"
         )
         actions.append(
             row(
@@ -314,14 +316,14 @@ async def rod(deps: Deps, user: User, note: str | None = None) -> discord.ui.Lay
                     f"강화 {money(enhance.cost)}",
                     emoji="✨",
                     style=discord.ButtonStyle.danger
-                    if enhance.drops_on_failure
+                    if enhance.drop_bps > 0
                     else discord.ButtonStyle.primary,
                     disabled=wallet.balance < enhance.cost,
                 )
             )
         )
     elif level is not None:
-        lines.append("최고 단계입니다.")
+        lines.append("더는 강화할 수 없어요.")
     return screen(
         user,
         "낚싯대",

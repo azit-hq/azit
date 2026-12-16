@@ -56,8 +56,13 @@ user_ids = []
 [fishing]
 # 등급별 가중치 (일반, 고급, 희귀, 영웅, 전설, 신화)
 grade_weights = [62825, 30000, 5000, 2000, 100, 25]
-# 낚싯대 레벨 1당 희귀 이상 가중치 증가율
-rod_rare_bonus_bps = 500
+# 낚싯대 효과(희귀 이상 가중치, 큰 물고기, 입질 대기 단축)는 단계가 오를수록 덜 늘며 최대치에 가까워집니다.
+# 최대치의 절반에 이르는 단계
+rod_half_level = 30
+# 희귀 이상 가중치에 더하는 비율의 최대치 (20000 = 최대 3배)
+rod_rare_max_bps = 20000
+# 길이를 한 번 더 뽑아 큰 쪽을 쓸 확률의 최대치
+rod_length_max_bps = 3000
 # 변종이 있는 어종이 변종으로 바뀔 확률
 variant_bps = 100
 # 길이 분포 기본 지수 (1~5, 클수록 큰 물고기가 드묾)
@@ -70,6 +75,11 @@ wait_min_ms = 3000
 wait_max_ms = 5000
 window_ms = 5000
 window_ms_per_level = 100
+# 낚싯대로 늘릴 수 있는 판정 시간의 상한
+window_max_ms = 8000
+# 낚싯대로 줄일 수 있는 입질 대기 시간의 최대치와, 줄여도 이보다 짧아지지 않는 하한
+rod_wait_cut_max_ms = 2000
+wait_floor_ms = 1000
 # 화면 갱신 지연을 감안해 판을 더 살려 두는 시간 (밀리초)
 grace_ms = 5000
 
@@ -82,13 +92,18 @@ todays_fish_bonus = 1500
 
 # 낚싯대 강화
 enhance_base_cost = 2000
-enhance_cost_growth_bps = 16000
+enhance_cost_growth_bps = 12500
 enhance_success_start_bps = 9000
 enhance_success_step_bps = 1000
 enhance_success_min_bps = 3000
-# 이 단계부터 실패하면 1단계 내려감
+# 실패할 때마다 다음 성공률에 더하는 값, 이만큼 연속 실패하면 다음 강화는 확정 성공
+enhance_pity_step_bps = 500
+enhance_pity_limit = 10
+# 이 단계부터 실패하면 확률로 1단계 내려감. 시작 확률에서 단계마다 늘며 최대치에서 멈춤
 enhance_drop_from_level = 5
-enhance_max_level = 30
+enhance_drop_start_bps = 5000
+enhance_drop_step_bps = 200
+enhance_drop_max_bps = 8000
 
 # 보관함 단계별 용량, 업그레이드 비용(용량 수 - 1개), 이름(용량 수만큼)
 storage_capacities = [50, 80, 120, 200]

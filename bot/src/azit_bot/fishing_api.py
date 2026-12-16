@@ -93,8 +93,12 @@ class EnhanceInfo(BaseModel):
     """다음 강화 정보"""
 
     cost: int
+    # 연속 실패 보정까지 반영한 성공 확률
     success_bps: int
-    drops_on_failure: bool
+    # 실패했을 때 1단계 내려갈 확률
+    drop_bps: int
+    fail_streak: int
+    pity_limit: int
 
 
 class Storage(BaseModel):
@@ -156,6 +160,10 @@ class Enhancement(BaseModel):
     from_level: int
     to_level: int
     success: bool
+    # 천장으로 확정 성공했는지
+    pity: bool
+    fail_streak: int
+    pity_limit: int
     cost: int
     balance: int
 
@@ -318,6 +326,10 @@ class FishingOdds(BaseModel):
     spot_name: str
     rod_level: int
     rod_rare_bonus_bps: int
+    rod_length_reroll_bps: int
+    wait_min_ms: int
+    wait_max_ms: int
+    window_ms: int
     grades: list[GradeOdds]
     variant_bps: int
     bottle_catch_bps: int

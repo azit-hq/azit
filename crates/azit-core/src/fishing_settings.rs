@@ -7,8 +7,12 @@ use crate::settings::{Entries, SettingsError, parse};
 
 /// 등급별 기본 가중치 (쉼표로 구분, 일반부터 신화까지)
 pub const FISHING_GRADE_WEIGHTS: &str = "fishing.grade_weights";
-/// 낚싯대 레벨 1당 희귀 이상 가중치에 더하는 비율 (bps)
-pub const FISHING_ROD_RARE_BONUS_BPS: &str = "fishing.rod_rare_bonus_bps";
+/// 낚싯대 효과가 최대치의 절반에 이르는 단계
+pub const FISHING_ROD_HALF_LEVEL: &str = "fishing.rod_half_level";
+/// 낚싯대로 늘릴 수 있는 희귀 이상 가중치 비율의 최대치 (bps)
+pub const FISHING_ROD_RARE_MAX_BPS: &str = "fishing.rod_rare_max_bps";
+/// 낚싯대로 길이를 한 번 더 뽑을 확률의 최대치 (bps)
+pub const FISHING_ROD_LENGTH_MAX_BPS: &str = "fishing.rod_length_max_bps";
 /// 원본이 잡혔을 때 변종으로 바뀔 확률 (bps)
 pub const FISHING_VARIANT_BPS: &str = "fishing.variant_bps";
 pub const FISHING_LENGTH_EXPONENT: &str = "fishing.length_exponent";
@@ -18,6 +22,12 @@ pub const FISHING_WAIT_MIN_MS: &str = "fishing.wait_min_ms";
 pub const FISHING_WAIT_MAX_MS: &str = "fishing.wait_max_ms";
 pub const FISHING_WINDOW_MS: &str = "fishing.window_ms";
 pub const FISHING_WINDOW_MS_PER_LEVEL: &str = "fishing.window_ms_per_level";
+/// 낚싯대로 늘릴 수 있는 판정 시간의 상한 (밀리초)
+pub const FISHING_WINDOW_MAX_MS: &str = "fishing.window_max_ms";
+/// 낚싯대로 줄일 수 있는 입질 대기 시간의 최대치 (밀리초)
+pub const FISHING_ROD_WAIT_CUT_MAX_MS: &str = "fishing.rod_wait_cut_max_ms";
+/// 낚싯대로 줄여도 이보다 짧아지지 않는 입질 대기 시간 (밀리초)
+pub const FISHING_WAIT_FLOOR_MS: &str = "fishing.wait_floor_ms";
 /// 입질 화면이 늦게 바뀌는 것을 감안해 판을 더 살려 두는 시간 (밀리초)
 pub const FISHING_GRACE_MS: &str = "fishing.grace_ms";
 /// 등급별 평균 가치 (쉼표로 구분)
@@ -30,8 +40,15 @@ pub const FISHING_ENHANCE_COST_GROWTH_BPS: &str = "fishing.enhance_cost_growth_b
 pub const FISHING_ENHANCE_SUCCESS_START_BPS: &str = "fishing.enhance_success_start_bps";
 pub const FISHING_ENHANCE_SUCCESS_STEP_BPS: &str = "fishing.enhance_success_step_bps";
 pub const FISHING_ENHANCE_SUCCESS_MIN_BPS: &str = "fishing.enhance_success_min_bps";
+/// 실패할 때마다 다음 성공률에 더하는 값 (bps)
+pub const FISHING_ENHANCE_PITY_STEP_BPS: &str = "fishing.enhance_pity_step_bps";
+/// 이 횟수만큼 연속 실패하면 다음 강화는 확정 성공
+pub const FISHING_ENHANCE_PITY_LIMIT: &str = "fishing.enhance_pity_limit";
+/// 이 단계부터 실패하면 확률로 1단계 내려감
 pub const FISHING_ENHANCE_DROP_FROM_LEVEL: &str = "fishing.enhance_drop_from_level";
-pub const FISHING_ENHANCE_MAX_LEVEL: &str = "fishing.enhance_max_level";
+pub const FISHING_ENHANCE_DROP_START_BPS: &str = "fishing.enhance_drop_start_bps";
+pub const FISHING_ENHANCE_DROP_STEP_BPS: &str = "fishing.enhance_drop_step_bps";
+pub const FISHING_ENHANCE_DROP_MAX_BPS: &str = "fishing.enhance_drop_max_bps";
 /// 보관함 레벨별 용량 (쉼표로 구분)
 pub const FISHING_STORAGE_CAPACITIES: &str = "fishing.storage_capacities";
 /// 보관함 업그레이드 비용 (용량 수 - 1개)
@@ -58,7 +75,9 @@ pub const FISHING_ANNOUNCE_MIN_GRADE: &str = "fishing.announce_min_grade";
 /// 낚시 운영 설정 키 전체
 pub const KEYS: &[&str] = &[
     FISHING_GRADE_WEIGHTS,
-    FISHING_ROD_RARE_BONUS_BPS,
+    FISHING_ROD_HALF_LEVEL,
+    FISHING_ROD_RARE_MAX_BPS,
+    FISHING_ROD_LENGTH_MAX_BPS,
     FISHING_VARIANT_BPS,
     FISHING_LENGTH_EXPONENT,
     FISHING_PRICE_SCALE_BPS,
@@ -66,6 +85,9 @@ pub const KEYS: &[&str] = &[
     FISHING_WAIT_MAX_MS,
     FISHING_WINDOW_MS,
     FISHING_WINDOW_MS_PER_LEVEL,
+    FISHING_WINDOW_MAX_MS,
+    FISHING_ROD_WAIT_CUT_MAX_MS,
+    FISHING_WAIT_FLOOR_MS,
     FISHING_GRACE_MS,
     FISHING_GRADE_VALUES,
     FISHING_FIRST_CATCH_MULTIPLIER,
@@ -75,8 +97,12 @@ pub const KEYS: &[&str] = &[
     FISHING_ENHANCE_SUCCESS_START_BPS,
     FISHING_ENHANCE_SUCCESS_STEP_BPS,
     FISHING_ENHANCE_SUCCESS_MIN_BPS,
+    FISHING_ENHANCE_PITY_STEP_BPS,
+    FISHING_ENHANCE_PITY_LIMIT,
     FISHING_ENHANCE_DROP_FROM_LEVEL,
-    FISHING_ENHANCE_MAX_LEVEL,
+    FISHING_ENHANCE_DROP_START_BPS,
+    FISHING_ENHANCE_DROP_STEP_BPS,
+    FISHING_ENHANCE_DROP_MAX_BPS,
     FISHING_STORAGE_CAPACITIES,
     FISHING_STORAGE_COSTS,
     FISHING_STORAGE_NAMES,
@@ -129,7 +155,9 @@ impl FishingSettings {
         let settings = Self {
             catch: CatchRules {
                 grade_weights: array(FISHING_GRADE_WEIGHTS, e.get(FISHING_GRADE_WEIGHTS)?)?,
-                rod_rare_bonus_bps: e.parse(FISHING_ROD_RARE_BONUS_BPS)?,
+                rod_half_level: e.parse(FISHING_ROD_HALF_LEVEL)?,
+                rod_rare_max_bps: e.parse(FISHING_ROD_RARE_MAX_BPS)?,
+                rod_length_max_bps: e.parse(FISHING_ROD_LENGTH_MAX_BPS)?,
                 variant_bps: e.parse(FISHING_VARIANT_BPS)?,
                 length_exponent: e.parse(FISHING_LENGTH_EXPONENT)?,
                 price_scale_bps: e.parse(FISHING_PRICE_SCALE_BPS)?,
@@ -139,6 +167,10 @@ impl FishingSettings {
                 wait_max_ms: e.parse(FISHING_WAIT_MAX_MS)?,
                 window_ms: e.parse(FISHING_WINDOW_MS)?,
                 window_ms_per_level: e.parse(FISHING_WINDOW_MS_PER_LEVEL)?,
+                window_max_ms: e.parse(FISHING_WINDOW_MAX_MS)?,
+                rod_half_level: e.parse(FISHING_ROD_HALF_LEVEL)?,
+                rod_wait_cut_max_ms: e.parse(FISHING_ROD_WAIT_CUT_MAX_MS)?,
+                wait_floor_ms: e.parse(FISHING_WAIT_FLOOR_MS)?,
                 grace_ms: e.parse(FISHING_GRACE_MS)?,
             },
             grade_values: array(FISHING_GRADE_VALUES, e.get(FISHING_GRADE_VALUES)?)?,
@@ -150,8 +182,12 @@ impl FishingSettings {
                 success_start_bps: e.parse(FISHING_ENHANCE_SUCCESS_START_BPS)?,
                 success_step_bps: e.parse(FISHING_ENHANCE_SUCCESS_STEP_BPS)?,
                 success_min_bps: e.parse(FISHING_ENHANCE_SUCCESS_MIN_BPS)?,
+                pity_step_bps: e.parse(FISHING_ENHANCE_PITY_STEP_BPS)?,
+                pity_limit: e.parse(FISHING_ENHANCE_PITY_LIMIT)?,
                 drop_from_level: e.parse(FISHING_ENHANCE_DROP_FROM_LEVEL)?,
-                max_level: e.parse(FISHING_ENHANCE_MAX_LEVEL)?,
+                drop_start_bps: e.parse(FISHING_ENHANCE_DROP_START_BPS)?,
+                drop_step_bps: e.parse(FISHING_ENHANCE_DROP_STEP_BPS)?,
+                drop_max_bps: e.parse(FISHING_ENHANCE_DROP_MAX_BPS)?,
             },
             storage_capacities: list(
                 FISHING_STORAGE_CAPACITIES,

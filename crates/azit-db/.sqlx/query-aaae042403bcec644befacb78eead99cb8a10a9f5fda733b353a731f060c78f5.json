@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT storage_level, aquarium_level FROM fishers WHERE user_id = $1 FOR UPDATE",
+  "query": "SELECT storage_level, aquarium_level, rod_fail_streak FROM fishers\n         WHERE user_id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "aquarium_level"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "rod_fail_streak",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "fishers",
+            "name": "rod_fail_streak"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
+      false,
       false
     ]
   },
-  "hash": "d7221b893503908bc27fd25f6693fd5bb8159736b0c497c3c3f138e13e0f2f9a"
+  "hash": "aaae042403bcec644befacb78eead99cb8a10a9f5fda733b353a731f060c78f5"
 }

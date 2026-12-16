@@ -27,10 +27,14 @@ FISHING = FishingOdds(
     spot_name="강",
     rod_level=1,
     rod_rare_bonus_bps=500,
+    rod_length_reroll_bps=150,
+    wait_min_ms=2500,
+    wait_max_ms=4500,
+    window_ms=5100,
     grades=[GradeOdds(grade="common", ppm=626_330), GradeOdds(grade="mythic", ppm=259)],
     variant_bps=100,
     bottle_catch_bps=300,
-    next_enhance=EnhanceInfo(cost=2000, success_bps=8000, drops_on_failure=False),
+    next_enhance=EnhanceInfo(cost=2000, success_bps=8000, drop_bps=0, fail_streak=2, pity_limit=10),
 )
 
 

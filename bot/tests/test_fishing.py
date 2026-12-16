@@ -274,9 +274,33 @@ def test_letter_page_shows_read_button_only_for_truncated_letters() -> None:
 )
 def test_format_enhancement(from_level: int, to_level: int, success: bool, expected: str) -> None:
     result = Enhancement(
-        from_level=from_level, to_level=to_level, success=success, cost=100, balance=0
+        from_level=from_level,
+        to_level=to_level,
+        success=success,
+        pity=False,
+        fail_streak=0 if success else 3,
+        pity_limit=10,
+        cost=100,
+        balance=0,
     )
-    assert expected in format_enhancement(result, money)
+    text = format_enhancement(result, money)
+    assert expected in text
+    assert "천장 도달" not in text
+    assert ("실패 3/10" in text) is (not success)
+
+
+def test_format_enhancement_shows_pity_line() -> None:
+    result = Enhancement(
+        from_level=3,
+        to_level=4,
+        success=True,
+        pity=True,
+        fail_streak=0,
+        pity_limit=10,
+        cost=100,
+        balance=0,
+    )
+    assert format_enhancement(result, money).endswith("🎯 천장 도달")
 
 
 def test_ranking_card_gives_medals_to_top_three() -> None:

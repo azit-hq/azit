@@ -34,19 +34,27 @@ def fishing_odds_body(odds: FishingOdds, money: Money) -> str:
     heading = f"**🎣 {odds.spot_name} · 낚싯대 +{odds.rod_level} 기준**"
     parts = [
         f"{heading}\n{grades or '나오는 물고기가 없습니다.'}",
-        f"-# 낚싯대 1단계마다 희귀 이상 등급이 {format_bps(odds.rod_rare_bonus_bps)}씩 "
-        f"더 잘 나옵니다.\n-# 변종 {format_bps(odds.variant_bps)} · "
+        f"-# 낚싯대 효과: 희귀 이상 +{format_bps(odds.rod_rare_bonus_bps)} · "
+        f"입질 {_seconds(odds.wait_min_ms)}~{_seconds(odds.wait_max_ms)}초 · "
+        f"챔질 {_seconds(odds.window_ms)}초 · 큰 물고기 {format_bps(odds.rod_length_reroll_bps)}\n"
+        f"-# 변종 {format_bps(odds.variant_bps)} · "
         f"병 편지 {format_bps(odds.bottle_catch_bps)}",
     ]
     enhance = odds.next_enhance
     if enhance is None:
-        parts.append("**✨ 강화**\n최고 단계입니다.")
+        parts.append("**✨ 강화**\n더는 강화할 수 없습니다.")
     else:
-        failure = "1단계 내려감" if enhance.drops_on_failure else "단계 그대로"
+        failure = (
+            f"{format_bps(enhance.drop_bps)} 확률로 1단계 내려감"
+            if enhance.drop_bps > 0
+            else "단계 그대로"
+        )
         parts.append(
             f"**✨ 강화 +{odds.rod_level} → +{odds.rod_level + 1}**\n"
             f"성공 {format_bps(enhance.success_bps)} · 비용 {money(enhance.cost)} · "
-            f"실패하면 {failure}"
+            f"실패하면 {failure}\n"
+            f"-# 실패 {enhance.fail_streak}/{enhance.pity_limit} · "
+            "연속 실패가 쌓이면 성공률이 오르고, 가득 차면 확정 성공합니다."
         )
     return "\n\n".join(parts)
 
@@ -83,3 +91,7 @@ def odds_card(game: GameOdds | None, fishing: FishingOdds | None, money: Money) 
         parts.append(fishing_odds_body(fishing, money))
     body = "\n\n".join(parts) or "지금은 확률 정보를 불러올 수 없습니다."
     return Card("🎲 확률 정보", body, ACCENT_INFO, "운영 설정에서 바로 읽은 값입니다")
+
+
+def _seconds(ms: int) -> str:
+    return f"{ms / 1000:g}"

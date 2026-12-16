@@ -10,7 +10,7 @@ use azit_api::internal_router;
 use azit_api::state::AppState;
 use azit_core::fishing_settings::{
     FISHING_BOTTLE_CATCH_BPS, FISHING_TODAYS_FISH_BONUS, FISHING_WAIT_MAX_MS, FISHING_WAIT_MIN_MS,
-    FISHING_WINDOW_MS,
+    FISHING_WINDOW_MAX_MS, FISHING_WINDOW_MS,
 };
 use azit_core::fixtures;
 use azit_core::settings::{
@@ -24,10 +24,11 @@ const ALICE: &str = "1001";
 const BOB: &str = "1002";
 
 /// 입질을 바로 주고, 챔질 시간을 넉넉히 줘서 실제 시계로도 항상 잡히게 합니다.
-const TEST_SETTINGS: [(&str, &str); 10] = [
+const TEST_SETTINGS: [(&str, &str); 11] = [
     (FISHING_WAIT_MIN_MS, "0"),
     (FISHING_WAIT_MAX_MS, "0"),
     (FISHING_WINDOW_MS, "60000"),
+    (FISHING_WINDOW_MAX_MS, "60000"),
     (FISHING_BOTTLE_CATCH_BPS, "0"),
     (FISHING_TODAYS_FISH_BONUS, "0"),
     (CHECKIN_REWARD_MIN, "10000"),
@@ -543,6 +544,9 @@ async fn odds_come_from_settings(pool: PgPool) {
     let total: u64 = grades.iter().map(|g| g["ppm"].as_u64().unwrap()).sum();
     assert!(total > 999_990 && total <= 1_000_000, "{total}");
     assert_eq!(odds.body["next_enhance"]["success_bps"], 9000);
+    assert_eq!(odds.body["next_enhance"]["fail_streak"], 0);
+    assert_eq!(odds.body["next_enhance"]["pity_limit"], 10);
+    assert_eq!(odds.body["rod_rare_bonus_bps"], 0);
 
     let missing = send(
         &app,
