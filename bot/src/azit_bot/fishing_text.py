@@ -144,6 +144,20 @@ def reel_page(
     )
 
 
+def brag_page(fish: CaughtFish, owner_id: int) -> Page:
+    """[자랑하기]로 채널에 남기는 물고기 카드입니다."""
+    species = fish.species
+    accent = ACCENT_MUTED if species.is_junk else GRADE_ACCENTS[species.grade]
+    quote = _quote(species.description)
+    return Page(
+        title=f"{fish_emoji(fish)} {fish_name(fish)}",
+        accent=accent,
+        body=f"**{format_length(fish.length)}**\n-# {grade_tag(species)}"
+        + (f"\n{quote}" if quote else ""),
+        footer=f"<@{owner_id}>님이 낚았어요",
+    )
+
+
 def catch_delta(reel: Reel) -> int:
     """이번 판에 지갑이 바뀐 만큼입니다. (보너스와 병 선물에서 뺏긴 돈을 뺀 값)"""
     fish = reel.fish
