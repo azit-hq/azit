@@ -1013,7 +1013,7 @@
         "tags": [
           "fishing"
         ],
-        "summary": "낚싯대를 강화합니다. 정해 둔 단계부터는 실패하면 한 단계 내려갑니다.",
+        "summary": "낚싯대를 강화합니다. 연속으로 실패하면 확정 성공하고, 정해 둔 단계부터는 실패하면 확률로 한 단계 내려갑니다.",
         "operationId": "enhance_rod",
         "parameters": [
           {
@@ -2848,21 +2848,37 @@
         "required": [
           "cost",
           "success_bps",
-          "drops_on_failure"
+          "drop_bps",
+          "fail_streak",
+          "pity_limit"
         ],
         "properties": {
           "cost": {
             "type": "integer",
             "format": "int64"
           },
-          "drops_on_failure": {
-            "type": "boolean",
-            "description": "실패하면 한 단계 내려가는지"
+          "drop_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "실패했을 때 한 단계 내려갈 확률 (bps)",
+            "minimum": 0
+          },
+          "fail_streak": {
+            "type": "integer",
+            "format": "int32",
+            "description": "지금까지의 연속 실패 횟수",
+            "minimum": 0
+          },
+          "pity_limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "이 횟수만큼 연속 실패하면 다음 강화는 확정 성공",
+            "minimum": 0
           },
           "success_bps": {
             "type": "integer",
             "format": "int32",
-            "description": "성공 확률 (bps)",
+            "description": "연속 실패 보정까지 반영한 성공 확률 (bps)",
             "minimum": 0
           }
         }
@@ -2874,6 +2890,9 @@
           "from_level",
           "to_level",
           "success",
+          "pity",
+          "fail_streak",
+          "pity_limit",
           "cost",
           "balance"
         ],
@@ -2886,7 +2905,22 @@
             "type": "integer",
             "format": "int64"
           },
+          "fail_streak": {
+            "type": "integer",
+            "format": "int32",
+            "description": "이번 강화 뒤의 연속 실패 횟수",
+            "minimum": 0
+          },
           "from_level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "pity": {
+            "type": "boolean",
+            "description": "천장으로 확정 성공했는지"
+          },
+          "pity_limit": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -2938,6 +2972,10 @@
           "spot_name",
           "rod_level",
           "rod_rare_bonus_bps",
+          "rod_length_reroll_bps",
+          "wait_min_ms",
+          "wait_max_ms",
+          "window_ms",
           "grades",
           "variant_bps",
           "bottle_catch_bps"
@@ -2967,6 +3005,12 @@
               }
             ]
           },
+          "rod_length_reroll_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "이 단계에서 길이를 한 번 더 뽑을 확률 (bps)",
+            "minimum": 0
+          },
           "rod_level": {
             "type": "integer",
             "format": "int32",
@@ -2975,8 +3019,8 @@
           },
           "rod_rare_bonus_bps": {
             "type": "integer",
-            "format": "int32",
-            "description": "낚싯대 1단계당 희귀 이상 가중치 증가율 (bps)",
+            "format": "int64",
+            "description": "이 단계에서 희귀 이상 가중치에 더해지는 비율 (bps)",
             "minimum": 0
           },
           "spot_name": {
@@ -2987,6 +3031,20 @@
             "format": "int32",
             "description": "변종이 있는 어종이 변종으로 바뀔 확률 (bps)",
             "minimum": 0
+          },
+          "wait_max_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wait_min_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "이 단계의 입질 대기 시간 (밀리초)"
+          },
+          "window_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "이 단계의 챔질 가능 시간 (밀리초)"
           }
         }
       },

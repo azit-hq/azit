@@ -10,7 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use azit_core::fishing::{GRADE_COUNT, Grade, ReelOutcome, SpeciesId, fish_value, grade_odds_ppm};
-use azit_core::fishing_economy::{enhance_cost, enhance_success_bps};
+use azit_core::fishing_economy::{enhance_cost, enhance_drop_bps, enhance_success_bps};
 use azit_core::fishing_sale::{self, SaleRule};
 use azit_core::fishing_settings::FishingSettings;
 use azit_core::fishing_social::{BottleRules, preview_message};
@@ -144,10 +144,14 @@ pub struct StackView {
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct EnhanceInfo {
     pub cost: i64,
-    /// 성공 확률 (bps)
+    /// 연속 실패 보정까지 반영한 성공 확률 (bps)
     pub success_bps: u32,
-    /// 실패하면 한 단계 내려가는지
-    pub drops_on_failure: bool,
+    /// 실패했을 때 한 단계 내려갈 확률 (bps)
+    pub drop_bps: u32,
+    /// 지금까지의 연속 실패 횟수
+    pub fail_streak: u32,
+    /// 이 횟수만큼 연속 실패하면 다음 강화는 확정 성공
+    pub pity_limit: u32,
 }
 
 /// 보관함 응답
@@ -248,6 +252,11 @@ pub struct EnhanceResponse {
     pub from_level: u32,
     pub to_level: u32,
     pub success: bool,
+    /// 천장으로 확정 성공했는지
+    pub pity: bool,
+    /// 이번 강화 뒤의 연속 실패 횟수
+    pub fail_streak: u32,
+    pub pity_limit: u32,
     pub cost: i64,
     pub balance: i64,
 }
@@ -391,8 +400,15 @@ pub struct FishingOddsResponse {
     pub spot_name: String,
     /// 확률에 반영한 낚싯대 단계 (낚싯대가 없으면 0)
     pub rod_level: u32,
-    /// 낚싯대 1단계당 희귀 이상 가중치 증가율 (bps)
-    pub rod_rare_bonus_bps: u32,
+    /// 이 단계에서 희귀 이상 가중치에 더해지는 비율 (bps)
+    pub rod_rare_bonus_bps: u64,
+    /// 이 단계에서 길이를 한 번 더 뽑을 확률 (bps)
+    pub rod_length_reroll_bps: u32,
+    /// 이 단계의 입질 대기 시간 (밀리초)
+    pub wait_min_ms: i64,
+    pub wait_max_ms: i64,
+    /// 이 단계의 챔질 가능 시간 (밀리초)
+    pub window_ms: i64,
     /// 이 낚시터에서 나오는 등급만 들어 있습니다.
     pub grades: Vec<GradeOddsView>,
     /// 변종이 있는 어종이 변종으로 바뀔 확률 (bps)
@@ -575,7 +591,11 @@ pub async fn get_storage(
         held: storage.held,
         next_upgrade_cost: level_cost(&settings.storage_costs, storage.level),
         rod_level: storage.rod_level,
-        next_enhance: next_enhance(storage.rod_level.unwrap_or(0), &settings),
+        next_enhance: next_enhance(
+            storage.rod_level.unwrap_or(0),
+            storage.rod_fail_streak,
+            &settings,
+        ),
         sell_all_value: total,
         stacks: storage.stacks.into_iter().map(stack_view).collect(),
     }))
@@ -741,7 +761,7 @@ pub async fn upgrade_storage(
     .await
 }
 
-/// 낚싯대를 강화합니다. 정해 둔 단계부터는 실패하면 한 단계 내려갑니다.
+/// 낚싯대를 강화합니다. 연속으로 실패하면 확정 성공하고, 정해 둔 단계부터는 실패하면 확률로 한 단계 내려갑니다.
 #[utoipa::path(
     post,
     path = "/v1/fishing/rod/enhance",
@@ -772,6 +792,9 @@ pub async fn enhance_rod(
                 from_level: result.from_level,
                 to_level: result.to_level,
                 success: result.success,
+                pity: result.pity,
+                fail_streak: result.fail_streak,
+                pity_limit: settings.enhance.pity_limit,
                 cost: result.cost,
                 balance: result.balance,
             })
@@ -1143,6 +1166,7 @@ pub async fn get_odds(
     let settings = load_settings(&state).await?;
     let pool = fishing::spot_pool(&state.pool, user, query.spot.as_deref()).await?;
     let rod_level = pool.rod_level.unwrap_or(0);
+    let (wait_min_ms, wait_max_ms) = settings.timing.wait_range_for(rod_level);
     let grades = grade_odds_ppm(&pool.species, rod_level, &settings.catch)
         .into_iter()
         .map(|(grade, ppm)| GradeOddsView {
@@ -1153,11 +1177,15 @@ pub async fn get_odds(
     Ok(Json(FishingOddsResponse {
         spot_name: pool.spot_name,
         rod_level,
-        rod_rare_bonus_bps: settings.catch.rod_rare_bonus_bps,
+        rod_rare_bonus_bps: settings.catch.rare_bonus_bps(rod_level),
+        rod_length_reroll_bps: settings.catch.length_reroll_bps(rod_level),
+        wait_min_ms,
+        wait_max_ms,
+        window_ms: settings.timing.window_for(rod_level),
         grades,
         variant_bps: settings.catch.variant_bps,
         bottle_catch_bps: settings.bottle.catch_bps,
-        next_enhance: next_enhance(rod_level, &settings),
+        next_enhance: next_enhance(rod_level, pool.rod_fail_streak, &settings),
     }))
 }
 
@@ -1198,15 +1226,14 @@ async fn load_settings(state: &AppState) -> Result<FishingSettings, ApiError> {
     settings::fishing(&mut conn).await
 }
 
-fn next_enhance(rod: u32, settings: &FishingSettings) -> Option<EnhanceInfo> {
+fn next_enhance(rod: u32, fail_streak: u32, settings: &FishingSettings) -> Option<EnhanceInfo> {
     let rules = &settings.enhance;
-    if rod >= rules.max_level {
-        return None;
-    }
     enhance_cost(rod, rules).map(|cost| EnhanceInfo {
         cost,
-        success_bps: enhance_success_bps(rod, rules),
-        drops_on_failure: rod >= rules.drop_from_level,
+        success_bps: enhance_success_bps(rod, fail_streak, rules),
+        drop_bps: enhance_drop_bps(rod, rules),
+        fail_streak,
+        pity_limit: rules.pity_limit,
     })
 }
 

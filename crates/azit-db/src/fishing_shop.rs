@@ -55,6 +55,10 @@ pub struct RodEnhancement {
     pub from_level: u32,
     pub to_level: u32,
     pub success: bool,
+    /// 천장으로 확정 성공했는지
+    pub pity: bool,
+    /// 이번 강화 뒤의 연속 실패 횟수
+    pub fail_streak: u32,
     pub cost: i64,
     pub balance: i64,
 }
@@ -306,20 +310,31 @@ pub async fn enhance_rod(
     settings: &FishingSettings,
     rng: &mut (impl FishingRng + Send),
 ) -> Result<RodEnhancement, FishError> {
-    lock_fisher(conn, user).await?;
+    let fisher = lock_fisher(conn, user).await?;
     let ref_id = Uuid::new_v4();
     let (level, _) = ensure_rod(conn, user, ref_id).await?;
     let balance = lock_wallet(conn, user).await?;
-    let result =
-        fishing_economy::enhance(user, level, balance, &settings.enhance, rng).map_err(|err| {
-            match err {
-                EnhanceError::MaxLevel => FishError::MaxLevel,
-                EnhanceError::InsufficientFunds => FishError::InsufficientFunds,
-                EnhanceError::CostOverflow => FishError::Overflow,
-                EnhanceError::InvalidRules => FishError::InvalidSettings,
-            }
-        })?;
+    let result = fishing_economy::enhance(
+        user,
+        level,
+        fisher.rod_fail_streak,
+        balance,
+        &settings.enhance,
+        rng,
+    )
+    .map_err(|err| match err {
+        EnhanceError::MaxLevel => FishError::MaxLevel,
+        EnhanceError::InsufficientFunds => FishError::InsufficientFunds,
+        EnhanceError::InvalidRules => FishError::InvalidSettings,
+    })?;
     apply_entry(conn, &result.entry, ref_id).await?;
+    sqlx::query!(
+        "UPDATE fishers SET rod_fail_streak = $2 WHERE user_id = $1",
+        user.0,
+        i32::try_from(result.fail_streak).unwrap_or(i32::MAX)
+    )
+    .execute(&mut *conn)
+    .await?;
 
     if result.to_level != result.from_level {
         let rod = rod_item(conn).await?;
@@ -333,6 +348,8 @@ pub async fn enhance_rod(
         from_level: result.from_level,
         to_level: result.to_level,
         success: result.success,
+        pity: result.pity,
+        fail_streak: result.fail_streak,
         cost: result.cost,
         balance: result.entry.balance_after,
     })

@@ -94,11 +94,12 @@ pub struct Spot {
     pub unlocked: bool,
 }
 
-/// 낚시꾼의 보관함·수족관 단계
+/// 낚시꾼의 보관함·수족관 단계와 낚싯대 강화 연속 실패 횟수
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fisher {
     pub storage_level: u32,
     pub aquarium_level: u32,
+    pub rod_fail_streak: u32,
 }
 
 /// 던진 낚싯대
@@ -178,6 +179,8 @@ pub struct Storage {
     pub stacks: Vec<FishStack>,
     /// 낚싯대 강화 단계 (낚싯대가 없으면 None)
     pub rod_level: Option<u32>,
+    /// 낚싯대 강화 연속 실패 횟수
+    pub rod_fail_streak: u32,
 }
 
 /// 낚시터에서 나올 수 있는 어종과 낚싯대 단계
@@ -188,6 +191,7 @@ pub struct SpotPool {
     pub species: Vec<Species>,
     /// 낚싯대가 없으면 None
     pub rod_level: Option<u32>,
+    pub rod_fail_streak: u32,
 }
 
 /// 도감 한 줄
@@ -282,7 +286,7 @@ pub async fn start_cast(
             fishing::FishingError::NoSpecies => FishError::NoSpecies,
             _ => FishError::InvalidSettings,
         })?;
-    let wait_ms = fishing::draw_wait_ms(&settings.timing, rng);
+    let wait_ms = fishing::draw_wait_ms(&settings.timing, rod_level, rng);
     let timing = fishing::cast_timing(now, wait_ms, rod_level, &settings.timing);
 
     let bottle = if rng.chance(settings.bottle.catch_bps) {
@@ -498,6 +502,7 @@ pub async fn storage(
     let stacks = fish_stacks(&mut conn, user, false, settings.catch.price_scale_bps).await?;
     let held = stacks.iter().map(|s| s.quantity).sum();
     let rod_level = rod_level(&mut conn, user).await?;
+    let rod_fail_streak = rod_fail_streak(&mut conn, user).await?;
     Ok(Storage {
         level,
         name: name.to_owned(),
@@ -505,6 +510,7 @@ pub async fn storage(
         held,
         stacks,
         rod_level,
+        rod_fail_streak,
     })
 }
 
@@ -521,10 +527,12 @@ pub async fn spot_pool(
     let spot = resolve_spot(&mut conn, user, spot_key).await?;
     let species = spot_species(&mut conn, spot.id).await?;
     let rod_level = rod_level(&mut conn, user).await?;
+    let rod_fail_streak = rod_fail_streak(&mut conn, user).await?;
     Ok(SpotPool {
         spot_name: spot.name,
         species,
         rod_level,
+        rod_fail_streak,
     })
 }
 
@@ -722,7 +730,8 @@ pub(crate) async fn lock_fisher(
     .execute(&mut *conn)
     .await?;
     let row = sqlx::query!(
-        "SELECT storage_level, aquarium_level FROM fishers WHERE user_id = $1 FOR UPDATE",
+        "SELECT storage_level, aquarium_level, rod_fail_streak FROM fishers
+         WHERE user_id = $1 FOR UPDATE",
         user.0
     )
     .fetch_one(&mut *conn)
@@ -730,6 +739,7 @@ pub(crate) async fn lock_fisher(
     Ok(Fisher {
         storage_level: u32::try_from(row.storage_level).unwrap_or(0),
         aquarium_level: u32::try_from(row.aquarium_level).unwrap_or(0),
+        rod_fail_streak: u32::try_from(row.rod_fail_streak).unwrap_or(0),
     })
 }
 
@@ -832,6 +842,17 @@ pub(crate) async fn rod_level(
     .fetch_optional(&mut *conn)
     .await?;
     Ok(level.map(|level| u32::try_from(level).unwrap_or(0)))
+}
+
+/// 낚싯대 강화 연속 실패 횟수를 조회합니다.
+async fn rod_fail_streak(conn: &mut PgConnection, user: UserId) -> Result<u32, sqlx::Error> {
+    let streak = sqlx::query_scalar!(
+        "SELECT rod_fail_streak FROM fishers WHERE user_id = $1",
+        user.0
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(streak.map_or(0, |n| u32::try_from(n).unwrap_or(0)))
 }
 
 pub(crate) async fn rod_item(conn: &mut PgConnection) -> Result<ItemId, FishError> {

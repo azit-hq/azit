@@ -102,8 +102,12 @@ impl Species {
 pub struct CatchRules {
     /// 등급별 기본 가중치 (일반부터 신화까지)
     pub grade_weights: [u32; GRADE_COUNT],
-    /// 낚싯대 레벨 1당 희귀 이상 등급 가중치에 더하는 비율 (bps)
-    pub rod_rare_bonus_bps: u32,
+    /// 낚싯대 효과가 최대치의 절반에 이르는 단계
+    pub rod_half_level: u32,
+    /// 희귀 이상 등급 가중치에 더하는 비율의 최대치 (bps)
+    pub rod_rare_max_bps: u32,
+    /// 길이를 한 번 더 뽑아 큰 쪽을 쓸 확률의 최대치 (bps)
+    pub rod_length_max_bps: u32,
     /// 원본이 잡혔을 때 변종으로 바뀔 확률 (bps)
     pub variant_bps: u32,
     /// 공통 길이 분포 지수. 클수록 큰 개체가 드뭅니다.
@@ -117,6 +121,26 @@ impl CatchRules {
         self.grade_weights.iter().any(|w| *w > 0)
             && i64::from(self.variant_bps) <= BPS_SCALE
             && (1..=MAX_LENGTH_EXPONENT).contains(&self.length_exponent)
+            && i64::from(self.rod_length_max_bps) <= BPS_SCALE
+    }
+
+    /// 낚싯대 단계에 따라 희귀 이상 등급 가중치에 더하는 비율(bps)입니다.
+    pub fn rare_bonus_bps(&self, rod_level: u32) -> u64 {
+        rod_effect(
+            rod_level,
+            self.rod_half_level,
+            u64::from(self.rod_rare_max_bps),
+        )
+    }
+
+    /// 낚싯대 단계에 따라 길이를 한 번 더 뽑을 확률(bps)입니다.
+    pub fn length_reroll_bps(&self, rod_level: u32) -> u32 {
+        let bps = rod_effect(
+            rod_level,
+            self.rod_half_level,
+            u64::from(self.rod_length_max_bps),
+        );
+        u32::try_from(bps).unwrap_or(u32::MAX)
     }
 }
 
@@ -129,6 +153,14 @@ pub struct CastTimingRules {
     pub window_ms: i64,
     /// 낚싯대 레벨 1당 늘어나는 판정 시간
     pub window_ms_per_level: i64,
+    /// 낚싯대로 늘릴 수 있는 판정 시간의 상한
+    pub window_max_ms: i64,
+    /// 낚싯대 효과가 최대치의 절반에 이르는 단계
+    pub rod_half_level: u32,
+    /// 낚싯대로 줄일 수 있는 입질 대기 시간의 최대치
+    pub rod_wait_cut_max_ms: i64,
+    /// 낚싯대로 줄여도 이보다 짧아지지 않는 입질 대기 시간
+    pub wait_floor_ms: i64,
     /// 입질 화면이 늦게 바뀌는 것을 감안해 판을 더 살려 두는 시간
     pub grace_ms: i64,
 }
@@ -139,14 +171,30 @@ impl CastTimingRules {
             && self.wait_min_ms <= self.wait_max_ms
             && self.window_ms > 0
             && self.window_ms_per_level >= 0
+            && self.window_max_ms >= self.window_ms
+            && self.rod_wait_cut_max_ms >= 0
+            && self.wait_floor_ms >= 0
             && self.grace_ms >= 0
     }
 
-    /// 낚싯대 레벨에 맞춘 판정 시간을 구합니다.
+    /// 낚싯대 레벨에 맞춘 판정 시간을 구합니다. 상한까지만 늘어납니다.
     pub fn window_for(&self, rod_level: u32) -> i64 {
-        self.window_ms.saturating_add(
-            self.window_ms_per_level
-                .saturating_mul(i64::from(rod_level)),
+        self.window_ms
+            .saturating_add(
+                self.window_ms_per_level
+                    .saturating_mul(i64::from(rod_level)),
+            )
+            .min(self.window_max_ms)
+    }
+
+    /// 낚싯대 레벨에 맞춘 입질 대기 시간 범위 `(최소, 최대)`를 구합니다.
+    pub fn wait_range_for(&self, rod_level: u32) -> (i64, i64) {
+        let cut_max = u64::try_from(self.rod_wait_cut_max_ms).unwrap_or(0);
+        let cut = i64::try_from(rod_effect(rod_level, self.rod_half_level, cut_max)).unwrap_or(0);
+        let lowest = self.wait_floor_ms.min(self.wait_min_ms);
+        (
+            (self.wait_min_ms - cut).max(lowest),
+            (self.wait_max_ms - cut).max(lowest),
         )
     }
 }
@@ -250,7 +298,16 @@ pub fn draw_catch(
         return Err(FishingError::InvalidSpecies);
     }
     let exponent = species.length_exponent.unwrap_or(rules.length_exponent);
-    let length = draw_length(species.min_length, species.max_length, exponent, rng);
+    let mut length = draw_length(species.min_length, species.max_length, exponent, rng);
+    let reroll_bps = rules.length_reroll_bps(rod_level);
+    if reroll_bps > 0 && rng.chance(reroll_bps) {
+        length = length.max(draw_length(
+            species.min_length,
+            species.max_length,
+            exponent,
+            rng,
+        ));
+    }
     let value =
         fish_value(&species, length, rules.price_scale_bps).ok_or(FishingError::ValueOverflow)?;
     Ok(Catch {
@@ -262,10 +319,11 @@ pub fn draw_catch(
 }
 
 /// 입질까지 기다리는 시간(밀리초)을 뽑습니다.
-pub fn draw_wait_ms(rules: &CastTimingRules, rng: &mut impl FishingRng) -> i64 {
-    let span = u64::try_from(rules.wait_max_ms - rules.wait_min_ms).unwrap_or(0);
+pub fn draw_wait_ms(rules: &CastTimingRules, rod_level: u32, rng: &mut impl FishingRng) -> i64 {
+    let (min, max) = rules.wait_range_for(rod_level);
+    let span = u64::try_from(max - min).unwrap_or(0);
     let offset = rng.below(span.saturating_add(1));
-    rules.wait_min_ms + i64::try_from(offset).unwrap_or(0)
+    min + i64::try_from(offset).unwrap_or(0)
 }
 
 /// 판을 시작한 시각으로 입질 시각과 끝나는 시각을 정합니다.
@@ -441,6 +499,16 @@ pub fn grade_odds_ppm(pool: &[Species], rod_level: u32, rules: &CatchRules) -> V
         .collect()
 }
 
+/// 낚싯대 단계에 따른 효과를 구합니다. 단계가 오를수록 덜 늘며 `max`에 가까워집니다.
+fn rod_effect(rod_level: u32, half_level: u32, max: u64) -> u64 {
+    let level = u128::from(rod_level);
+    let denom = level + u128::from(half_level);
+    if denom == 0 {
+        return 0;
+    }
+    u64::try_from(u128::from(max) * level / denom).unwrap_or(max)
+}
+
 /// 길이 분포 계산에 쓰는 난수 단계 수
 const LENGTH_STEPS: u64 = 10_000;
 
@@ -468,7 +536,7 @@ fn draw_grade(
 /// 낚시터에 있는 등급마다 낚싯대 보정을 더한 가중치를 구합니다.
 fn grade_weights(base: &[&Species], rod_level: u32, rules: &CatchRules) -> Vec<(Grade, u64)> {
     let scale = i128::from(BPS_SCALE);
-    let bonus = scale + i128::from(rod_level) * i128::from(rules.rod_rare_bonus_bps);
+    let bonus = scale + i128::from(rules.rare_bonus_bps(rod_level));
     Grade::ALL
         .into_iter()
         .filter(|grade| base.iter().any(|s| s.grade == *grade && s.weight > 0))
@@ -786,9 +854,49 @@ mod tests {
     fn wait_is_within_range() {
         let mut rng = Lcg(1);
         for _ in 0..1_000 {
-            let wait = draw_wait_ms(&CAST_TIMING, &mut rng);
+            let wait = draw_wait_ms(&CAST_TIMING, 0, &mut rng);
             assert!((3_000..=10_000).contains(&wait));
         }
+    }
+
+    #[test]
+    fn rod_effects_slow_down_and_stay_below_max() {
+        let bonus = |level| CATCH_RULES.rare_bonus_bps(level);
+        assert_eq!(bonus(0), 0);
+        assert_eq!(bonus(10), 5_000);
+        assert_eq!(bonus(30), 10_000);
+        assert!(bonus(31) - bonus(30) < bonus(11) - bonus(10));
+        assert!(bonus(1_000_000) < u64::from(CATCH_RULES.rod_rare_max_bps));
+        assert_eq!(CATCH_RULES.length_reroll_bps(0), 0);
+        assert_eq!(CATCH_RULES.length_reroll_bps(30), 1_500);
+    }
+
+    #[test]
+    fn rod_shortens_wait_down_to_floor_and_caps_window() {
+        assert_eq!(CAST_TIMING.wait_range_for(0), (3_000, 10_000));
+        assert_eq!(CAST_TIMING.wait_range_for(30), (2_000, 9_000));
+        let (min, max) = CAST_TIMING.wait_range_for(u32::MAX);
+        assert!((1_000..2_000).contains(&min) && max > min);
+        let rules = CastTimingRules {
+            wait_max_ms: 3_000,
+            ..CAST_TIMING
+        };
+        assert_eq!(rules.wait_range_for(u32::MAX).0, 1_001);
+        assert_eq!(CAST_TIMING.window_for(10), 3_000);
+        assert_eq!(CAST_TIMING.window_for(1_000), 8_000);
+    }
+
+    #[test]
+    fn rod_level_rerolls_length_to_keep_the_longer() {
+        let pool = [species(1, Grade::Common)];
+        let rules = CatchRules {
+            rod_length_max_bps: 10_000,
+            rod_half_level: 1,
+            ..CATCH_RULES
+        };
+        let mut rng = SeqRng(vec![0, 0, 0, 0, 10_000]);
+        let catch = draw_catch(&pool, 1_000_000, &rules, &mut rng).unwrap();
+        assert_eq!(catch.length, 500);
     }
 
     #[test]

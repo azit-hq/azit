@@ -187,10 +187,12 @@ def fish_emoji(fish: CaughtFish) -> str:
 def format_enhancement(result: Enhancement, money: Money) -> str:
     balance = f"(비용 {money(result.cost)}, 잔액: {money(result.balance)})"
     if result.success:
-        return f"✨ 강화 성공! 낚싯대 +{result.from_level} → +{result.to_level} {balance}"
+        text = f"✨ 강화 성공! 낚싯대 +{result.from_level} → +{result.to_level} {balance}"
+        return f"{text}\n🎯 천장 도달" if result.pity else text
+    streak = f"\n-# 실패 {result.fail_streak}/{result.pity_limit}"
     if result.to_level < result.from_level:
-        return f"💥 강화 실패... 낚싯대 +{result.from_level} → +{result.to_level} {balance}"
-    return f"💨 강화 실패... 낚싯대는 +{result.from_level} 그대로입니다. {balance}"
+        return f"💥 강화 실패... 낚싯대 +{result.from_level} → +{result.to_level} {balance}{streak}"
+    return f"💨 강화 실패... 낚싯대는 +{result.from_level} 그대로입니다. {balance}{streak}"
 
 
 def dex_card(dex: Dex, owner: str, *, grade: str | None = None, page: int = 0) -> Card:

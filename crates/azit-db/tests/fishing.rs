@@ -352,6 +352,41 @@ async fn enhancing_moves_rod_variant(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn failed_enhancements_build_pity_until_guaranteed_success(pool: PgPool) {
+    fund(&pool, ALICE, 40).await;
+    let settings = settings();
+    let limit = settings.enhance.pity_limit;
+
+    for expected in 1..=limit {
+        let mut tx = pool.begin().await.unwrap();
+        let result =
+            fishing_shop::enhance_rod(&mut tx, ALICE, &settings, &mut FixedRng { chance: false })
+                .await
+                .unwrap();
+        tx.commit().await.unwrap();
+        assert!(!result.success);
+        assert_eq!(result.fail_streak, expected);
+    }
+    let storage = fishing::storage(&pool, ALICE, &settings).await.unwrap();
+    assert_eq!(
+        (storage.rod_level, storage.rod_fail_streak),
+        (Some(0), limit)
+    );
+
+    let mut tx = pool.begin().await.unwrap();
+    let result =
+        fishing_shop::enhance_rod(&mut tx, ALICE, &settings, &mut FixedRng { chance: false })
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+    assert!(result.success && result.pity);
+    assert_eq!(result.to_level, 1);
+    let storage = fishing::storage(&pool, ALICE, &settings).await.unwrap();
+    assert_eq!((storage.rod_level, storage.rod_fail_streak), (Some(1), 0));
+    assert_invariants(&pool).await;
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
 async fn aquarium_moves_fish_out_of_storage(pool: PgPool) {
     let carp = add_species(&pool, "carp", 300, 300).await;
     let settings = settings();
