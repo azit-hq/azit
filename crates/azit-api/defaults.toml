@@ -99,12 +99,16 @@ storage_names = ["양동이", "아이스박스", "수조", "대형 수조"]
 aquarium_base_slots = 3
 aquarium_slot_costs = [5000, 10000, 20000, 40000, 80000]
 
-# 병 편지: 던지는 비용, 최대 글자 수, 낚시 중 건질 확률, 보상이 들어 있을 확률과 금액
+# 병 편지: 던지는 비용, 최대 글자 수, 낚시 중 건질 확률, 보상이 들어 있을 확률과 금액,
+# 건져지지 않은 채 띄워 둘 수 있는 병 수, 공개 미리보기의 최대 줄 수와 글자 수
 bottle_cost = 100
-bottle_max_chars = 300
+bottle_max_chars = 2000
 bottle_catch_bps = 300
 bottle_gift_bps = 1000
 bottle_gift_amount = 750
+bottle_max_pending = 3
+bottle_preview_lines = 5
+bottle_preview_chars = 300
 
 # 낚시 대결: 각자 던지는 횟수, 수락 가능 시간(초), 제한 시간(초)
 duel_casts = 3

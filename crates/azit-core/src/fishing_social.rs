@@ -13,6 +13,12 @@ pub struct BottleRules {
     /// 낚은 병에 쌀이 들어 있을 확률 (bps)
     pub gift_bps: u32,
     pub gift_amount: i64,
+    /// 아직 아무도 건지지 않은 채로 띄워 둘 수 있는 병 수
+    pub max_pending: i64,
+    /// 공개 미리보기의 최대 줄 수
+    pub preview_lines: usize,
+    /// 공개 미리보기의 최대 글자 수
+    pub preview_chars: usize,
 }
 
 /// 낚시 대결 규칙
@@ -66,6 +72,14 @@ pub enum BottleError {
     ContainsLink,
 }
 
+/// 채널에 공개하는 편지 앞부분
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BottlePreview {
+    pub text: String,
+    /// 전문이 더 남아 있는지
+    pub truncated: bool,
+}
+
 /// 대결이 거부된 이유
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DuelError {
@@ -94,6 +108,19 @@ pub fn validate_message(text: &str, max_chars: usize) -> Result<String, BottleEr
         return Err(BottleError::ContainsLink);
     }
     Ok(text.to_owned())
+}
+
+/// 편지 앞부분을 줄 수와 글자 수 안에서 잘라 돌려줍니다.
+pub fn preview_message(text: &str, max_lines: usize, max_chars: usize) -> BottlePreview {
+    let mut kept: String = text.lines().take(max_lines).collect::<Vec<_>>().join("\n");
+    if kept.chars().count() > max_chars {
+        kept = kept.chars().take(max_chars).collect();
+    }
+    let kept = kept.trim_end().to_owned();
+    BottlePreview {
+        truncated: kept.chars().count() < text.trim_end().chars().count(),
+        text: kept,
+    }
 }
 
 /// 판돈을 미리 떼어 보관하는 항목을 만듭니다. 판돈이 0이면 항목이 없습니다.
@@ -249,5 +276,27 @@ mod tests {
                 .sum();
             assert_eq!(staked + paid, 0);
         }
+    }
+
+    #[test]
+    fn preview_keeps_short_message_whole() {
+        let preview = preview_message("안녕하세요\n반가워요", 5, 300);
+        assert_eq!(preview.text, "안녕하세요\n반가워요");
+        assert!(!preview.truncated);
+    }
+
+    #[test]
+    fn preview_cuts_extra_lines() {
+        let preview = preview_message("가\n나\n다\n라", 3, 300);
+        assert_eq!(preview.text, "가\n나\n다");
+        assert!(preview.truncated);
+    }
+
+    #[test]
+    fn preview_cuts_long_text_by_chars() {
+        let preview = preview_message(&"가".repeat(400), 5, 300);
+        assert_eq!(preview.text.chars().count(), 300);
+        assert!(preview.truncated);
+        assert!(!preview_message(&"가".repeat(300), 5, 300).truncated);
     }
 }

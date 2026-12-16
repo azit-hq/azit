@@ -1,13 +1,13 @@
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
-use utoipa::{IntoParams, ToSchema};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use azit_db::fishing_social::{self, Duel, DuelStatus};
@@ -79,67 +79,44 @@ pub struct LatestDuelResponse {
     pub duel: Option<DuelResponse>,
 }
 
-/// 병 편지 목록 조회 조건
-#[derive(Debug, Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct BottleListQuery {
-    /// 1~50, 기본 20
-    pub limit: Option<i64>,
-}
-
-/// 내가 띄웠거나 건진 병 편지
+/// 건져진 병 편지
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct BottleView {
+pub struct BottleLetter {
     pub id: i64,
+    /// 던진 사람 Discord ID (문자열)
     pub thrower_id: String,
     pub message: String,
-    pub thrown_at: DateTime<Utc>,
-    pub found_by: Option<String>,
-    pub found_at: Option<DateTime<Utc>>,
+    /// 건진 사람 Discord ID (문자열)
+    pub found_by: String,
+    pub found_at: DateTime<Utc>,
 }
 
-/// 병 편지 목록 응답
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct BottleListResponse {
-    pub bottles: Vec<BottleView>,
-}
-
-/// 내가 띄운 편지와 건진 편지를 최근 순으로 조회합니다. 내용은 봇이 본인에게만 보여 줍니다.
+/// 건져진 병 편지의 전문을 읽습니다. 건져진 편지는 채널에 공개되므로 누구나 읽을 수 있습니다.
 #[utoipa::path(
     get,
-    path = "/v1/fishing/bottles",
+    path = "/v1/fishing/bottles/{id}",
     tag = "fishing",
-    params(ActAsHeader, BottleListQuery),
+    params(ActAsHeader, ("id" = i64, Path, description = "병 편지 ID")),
     responses(
-        (status = 200, description = "성공", body = BottleListResponse),
+        (status = 200, description = "성공", body = BottleLetter),
         (status = "4XX", description = "요청 오류", body = ErrorBody),
     ),
     security(("service_key" = []))
 )]
-pub async fn list_bottles(
+pub async fn get_bottle(
     State(state): State<AppState>,
-    Actor(user): Actor,
-    query: Result<Query<BottleListQuery>, QueryRejection>,
-) -> Result<Json<BottleListResponse>, ApiError> {
-    let Query(query) = query.map_err(|_| ApiError::INVALID_REQUEST)?;
-    let limit = query
-        .limit
-        .unwrap_or(DEFAULT_BOTTLE_LIMIT)
-        .clamp(1, MAX_BOTTLE_LIMIT);
+    Actor(_): Actor,
+    id: Result<Path<i64>, PathRejection>,
+) -> Result<Json<BottleLetter>, ApiError> {
+    let Path(id) = id.map_err(|_| ApiError::INVALID_REQUEST)?;
     let mut conn = state.pool.acquire().await?;
-    let bottles = fishing_social::my_bottles(&mut conn, user, limit).await?;
-    Ok(Json(BottleListResponse {
-        bottles: bottles
-            .into_iter()
-            .map(|bottle| BottleView {
-                id: bottle.id,
-                thrower_id: bottle.thrower_id.0.to_string(),
-                message: bottle.message,
-                thrown_at: bottle.thrown_at,
-                found_by: bottle.found_by.map(|user| user.0.to_string()),
-                found_at: bottle.found_at,
-            })
-            .collect(),
+    let bottle = fishing_social::found_bottle(&mut conn, id).await?;
+    Ok(Json(BottleLetter {
+        id: bottle.id,
+        thrower_id: bottle.thrower_id.0.to_string(),
+        message: bottle.message,
+        found_by: bottle.found_by.0.to_string(),
+        found_at: bottle.found_at,
     }))
 }
 
@@ -356,6 +333,3 @@ fn duel_response(duel: Duel) -> DuelResponse {
         ends_at: duel.ends_at,
     }
 }
-
-const DEFAULT_BOTTLE_LIMIT: i64 = 20;
-const MAX_BOTTLE_LIMIT: i64 = 50;

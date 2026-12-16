@@ -38,7 +38,7 @@ use crate::routes::{admin, fishing, fishing_social, game, inventory, platform, w
         fishing::get_species,
         fishing::get_today,
         fishing::get_odds,
-        fishing_social::list_bottles,
+        fishing_social::get_bottle,
         fishing_social::throw_bottle,
         fishing_social::delete_bottle,
         fishing_social::challenge,

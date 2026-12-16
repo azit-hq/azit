@@ -41,6 +41,8 @@ pub enum FishError {
     InvalidSettings,
     InvalidMessage(BottleError),
     BottleNotFound,
+    /// 건져지지 않은 병이 이미 한도만큼 떠 있는 경우
+    TooManyBottles,
     /// 대결이 없거나 이 유저가 처리할 수 없는 경우
     DuelNotFound,
     /// 이미 신청했거나 진행 중인 대결이 있는 경우
