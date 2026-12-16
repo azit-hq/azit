@@ -18,6 +18,7 @@ from azit_bot.fishing_text import (
     fish_emoji,
     fish_name,
     format_length,
+    letter_page,
     reel_page,
     stack_emoji,
 )
@@ -184,7 +185,7 @@ async def home(
                 button(Key(APP, "aquarium", owner), "수족관", emoji="🐠"),
                 button(Key(APP, "dex", owner), "도감", emoji="📖"),
                 button(Key(APP, "rank", owner), "랭킹", emoji="🏆"),
-                button(Key(APP, "letters", owner), "병 편지", emoji="🍾"),
+                button(Key(APP, "letter", owner), "병 편지", emoji="🍾"),
             ),
             row(
                 button(
@@ -443,10 +444,15 @@ async def on_reel(press: Press) -> None:
 
 
 async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
-    """대결 결과를 따로 보냅니다."""
+    """병 편지와 대결 결과를 따로 보냅니다."""
     followup = press.interaction.followup
     deps = press.deps
     try:
+        if reel.bottle is not None:
+            await followup.send(
+                view=letter_page(reel.bottle, press.user.id).view(),
+                allowed_mentions=NO_MENTIONS,
+            )
         if duel is not None:
             await update_board(press.interaction.client, deps, duel)
         if duel is not None and duel.status == "settled":

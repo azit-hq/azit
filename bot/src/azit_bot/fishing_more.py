@@ -13,13 +13,13 @@ from azit_bot.fishing_text import (
     GRADE_ACCENTS,
     GRADE_EMOJIS,
     GRADE_LABELS,
-    bottle_text,
     dex_card,
     dex_page_count,
     fish_title,
     format_enhancement,
     format_length,
     grade_tag,
+    letter_body,
     ranking_card,
     species_label,
     stack_emoji,
@@ -39,7 +39,7 @@ from azit_bot.ui import (
 
 # 수족관·낚시터 줄에 버튼을 붙이는 최대 수입니다. 메시지 컴포넌트 한도(40개) 안에 들어갑니다.
 ROW_LIMIT = 6
-LETTER_MAX_LENGTH = 1000
+LETTER_MAX_LENGTH = 2000
 SELECT_LIMIT = 25
 NOT_CAUGHT_MESSAGE = "아직 못 잡은 물고기예요. 잡으면 정보를 볼 수 있어요."
 DUEL_HELP = (
@@ -394,74 +394,17 @@ async def rank(
     ).view()
 
 
-async def letters(deps: Deps, user: User) -> discord.ui.LayoutView:
-    """내가 띄운 편지와 건진 편지 목록입니다. 내용은 골라서 다시 볼 수 있습니다."""
-    data = await deps.fishing.bottles(user.id)
-    me = str(user.id)
-    thrown = [b for b in data.bottles if b.thrower_id == me]
-    found = [b for b in data.bottles if b.found_by == me]
-    lines: list[str] = []
-    for bottle in data.bottles:
-        if bottle.thrower_id == me:
-            state = (
-                "🌊 떠다니는 중" if bottle.found_by is None else f"🎣 <@{bottle.found_by}>님이 건짐"
-            )
-            stamp = int(bottle.thrown_at.timestamp())
-            lines.append(f"📤 **#{bottle.id} · <t:{stamp}:d> 띄움**\n-# └ {state}")
-        elif bottle.found_at is not None:
-            lines.append(
-                f"📥 **#{bottle.id} · <t:{int(bottle.found_at.timestamp())}:d> 건짐**\n"
-                f"-# └ <@{bottle.thrower_id}>님이 띄운 편지"
-            )
-    owner = user.id
-    actions: list[discord.ui.Item] = []
-    if data.bottles:
-        actions.append(
-            row(
-                select(
-                    Key(APP, "readletter", owner),
-                    [
-                        discord.SelectOption(
-                            label=f"#{b.id} {'띄운 편지' if b.thrower_id == me else '건진 편지'}",
-                            value=str(b.id),
-                            emoji="📤" if b.thrower_id == me else "📥",
-                        )
-                        for b in data.bottles[:SELECT_LIMIT]
-                    ],
-                    placeholder="편지 열어 보기",
-                )
-            )
-        )
-    actions.append(
-        row(
-            back_button(Key(APP, "home", owner)),
-            button(
-                Key(APP, "letter", owner),
-                "편지 띄우기",
-                emoji="✉️",
-                style=discord.ButtonStyle.success,
-            ),
-        )
-    )
-    return Page(
-        title="🍾 병 편지",
-        body=f"내가 띄운 편지 {len(thrown)}통 · 건진 편지 {len(found)}통",
-        items=(discord.ui.TextDisplay("\n".join(lines) or "아직 편지가 없어요."),),
-        footer="고른 편지는 나에게만 보이는 창으로 다시 봐요",
-        actions=tuple(actions),
-    ).view()
-
-
 class LetterModal(discord.ui.Modal, title="🍾 병 편지 쓰기"):
-    """병 편지 내용을 받는 입력창. 내용은 낚은 사람의 결과 카드에 모두에게 보입니다."""
+    """병 편지 내용을 받는 입력창. 건져지면 채널에 모두에게 공개됩니다."""
 
     def __init__(self, deps: Deps) -> None:
         super().__init__()
         self.deps = deps
         self.add_item(
             discord.ui.TextDisplay(
-                "띄우는 데 쌀이 들어요. 누군가 낚으면 "
-                "그 사람의 낚시 카드에 모두가 볼 수 있게 올라가요."
+                "띄우는 데 쌀이 들어요. 바다에 띄우면 낚시하다 건진 누군가 읽고, "
+                "그때 채널에 모두가 볼 수 있게 올라가요. 보낸 뒤에는 되돌리거나 다시 볼 수 없어요. "
+                "건져지지 않은 병은 정해진 수까지만 띄워 둘 수 있어요."
             )
         )
         self.message = discord.ui.TextInput(
@@ -481,7 +424,7 @@ class LetterModal(discord.ui.Modal, title="🍾 병 편지 쓰기"):
             return
         card = Card(
             "🍾 병 편지를 띄웠습니다",
-            f"누군가 건져 갈 거예요. (`#{bottle.id}`)",
+            "누군가 건져 갈 거예요.",
             ACCENT_FISHING,
             f"비용 {deps.money(bottle.cost)} · 잔액 {deps.money(bottle.balance)}",
         )
@@ -519,30 +462,22 @@ async def on_fish_info(press: Press) -> None:
     await press.show_from(lambda: fish_info(press.deps, press.user, species_id))
 
 
-@Router.route(APP, "letters")
-async def on_letters(press: Press) -> None:
-    await press.show_from(lambda: letters(press.deps, press.user))
-
-
 @Router.route(APP, "readletter")
 async def on_read_letter(press: Press) -> None:
-    picked = press.values[0] if press.values else ""
-    deps, me = press.deps, str(press.user.id)
+    if not press.arg.isdecimal():
+        return
     try:
-        data = await deps.fishing.bottles(press.user.id)
+        letter = await press.deps.fishing.bottle(press.user.id, int(press.arg))
     except ApiError as err:
         await press.error(err.message)
         return
-    bottle = next((b for b in data.bottles if str(b.id) == picked), None)
-    if bottle is None:
-        await press.error("편지를 찾지 못했어요.")
-        return
-    title = (
-        f"📤 내가 띄운 편지 #{bottle.id}"
-        if bottle.thrower_id == me
-        else f"📥 <@{bottle.thrower_id}>님의 편지 #{bottle.id}"
+    card = Card(
+        f"🍾 <@{letter.thrower_id}>님이 띄운 병 편지",
+        letter_body(letter.message),
+        ACCENT_FISHING,
+        f"<@{letter.found_by}>님이 건졌어요",
     )
-    await press.private(notice(Card(title, bottle_text(bottle.message), ACCENT_FISHING)))
+    await press.private(notice(card))
 
 
 @Router.route(APP, "aquarium")
