@@ -19,16 +19,14 @@ pub struct ThrownBottle {
     pub balance: i64,
 }
 
-/// 내가 띄웠거나 건진 병 편지 한 통
+/// 건져진 병 편지 한 통
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BottleRecord {
+pub struct FoundBottleRecord {
     pub id: i64,
     pub thrower_id: UserId,
-    /// 건진 사람에게만 보여 줄 내용입니다. 띄운 사람이 다시 볼 수도 있습니다.
     pub message: String,
-    pub thrown_at: DateTime<Utc>,
-    pub found_by: Option<UserId>,
-    pub found_at: Option<DateTime<Utc>>,
+    pub found_by: UserId,
+    pub found_at: DateTime<Utc>,
 }
 
 /// 낚시 대결 상태
@@ -63,33 +61,29 @@ pub struct Duel {
     pub ends_at: Option<DateTime<Utc>>,
 }
 
-/// 내가 띄운 편지와 건진 편지를 최근 순으로 조회합니다. 지운 편지는 뺍니다.
-pub async fn my_bottles(
+/// 건져진 병 편지를 번호로 조회합니다. 아직 떠다니거나 지운 편지는 없는 것으로 칩니다.
+pub async fn found_bottle(
     conn: &mut PgConnection,
-    user: UserId,
-    limit: i64,
-) -> Result<Vec<BottleRecord>, sqlx::Error> {
-    let rows = sqlx::query!(
-        "SELECT id, thrower_id, message, thrown_at, found_by, found_at FROM bottles
-         WHERE (thrower_id = $1 OR found_by = $1) AND NOT is_deleted
-         ORDER BY greatest(thrown_at, coalesce(found_at, thrown_at)) DESC, id DESC
-         LIMIT $2",
-        user.0,
-        limit
+    id: i64,
+) -> Result<FoundBottleRecord, FishError> {
+    let row = sqlx::query!(
+        "SELECT thrower_id, message, found_by, found_at FROM bottles
+         WHERE id = $1 AND found_by IS NOT NULL AND NOT is_deleted",
+        id
     )
-    .fetch_all(conn)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| BottleRecord {
-            id: row.id,
+    .fetch_optional(conn)
+    .await?
+    .ok_or(FishError::BottleNotFound)?;
+    match (row.found_by, row.found_at) {
+        (Some(found_by), Some(found_at)) => Ok(FoundBottleRecord {
+            id,
             thrower_id: UserId(row.thrower_id),
             message: row.message,
-            thrown_at: row.thrown_at,
-            found_by: row.found_by.map(UserId),
-            found_at: row.found_at,
-        })
-        .collect())
+            found_by: UserId(found_by),
+            found_at,
+        }),
+        _ => Err(FishError::BottleNotFound),
+    }
 }
 
 /// 병 편지를 던집니다. 호출하는 쪽이 연 트랜잭션 안에서 불러야 합니다.
@@ -102,6 +96,18 @@ pub async fn throw_bottle(
     let message = fishing_social::validate_message(text, settings.bottle.max_chars)
         .map_err(FishError::InvalidMessage)?;
     ensure_user(conn, user, false).await?;
+    // 지갑을 잠근 뒤에 세어야 같은 사람이 동시에 띄워도 한도를 넘지 않습니다.
+    let mut balance = lock_wallet(conn, user).await?;
+    let pending = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM bottles
+           WHERE thrower_id = $1 AND found_by IS NULL AND NOT is_deleted"#,
+        user.0
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if pending >= settings.bottle.max_pending {
+        return Err(FishError::TooManyBottles);
+    }
     let id = sqlx::query_scalar!(
         "INSERT INTO bottles (thrower_id, message) VALUES ($1, $2) RETURNING id",
         user.0,
@@ -109,8 +115,6 @@ pub async fn throw_bottle(
     )
     .fetch_one(&mut *conn)
     .await?;
-
-    let mut balance = lock_wallet(conn, user).await?;
     let cost = settings.bottle.cost.max(0);
     if cost > 0 {
         let purchase =

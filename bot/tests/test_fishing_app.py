@@ -371,31 +371,18 @@ async def test_fish_info_only_for_caught_fish() -> None:
     assert stranger.interaction.response.send_message.await_args.kwargs["ephemeral"]
 
 
-async def test_letters_list_and_private_read() -> None:
-    from azit_bot.fishing_api import BottleRecord, Bottles
+async def test_anyone_can_read_found_letter_privately() -> None:
+    from azit_bot.fishing_api import BottleLetter
 
-    data = Bottles(
-        bottles=[
-            BottleRecord(
-                id=5, thrower_id="1", message="비밀", thrown_at=NOW, found_by=None, found_at=None
-            ),
-            BottleRecord(
-                id=4, thrower_id="2", message="안녕", thrown_at=NOW, found_by="1", found_at=NOW
-            ),
-        ]
-    )
-    d = fishing_deps(f_bottles=AsyncMock(return_value=data))
-    view = await fishing_more.letters(d, interaction().user)  # type: ignore[arg-type]
+    letter = BottleLetter(id=4, thrower_id="2", message="안녕", found_by="1", found_at=NOW)
+    d = fishing_deps(f_bottle=AsyncMock(return_value=letter))
 
-    assert "내가 띄운 편지 1통 · 건진 편지 1통" in texts(view)
-    assert "📤 **#5 ·" in texts(view) and "📥 **#4 ·" in texts(view)
-    assert "🌊 떠다니는 중" in texts(view) and "<@2>님이 띄운 편지" in texts(view)
-    assert "비밀" not in texts(view)
-
-    p = press(Key("fish", "readletter", 1), d, values=["4"])
+    p = press(Key("fish", "readletter", None, "4"), d, user_id=3)
     await Router.handlers[("fish", "readletter")](p)
+
     sent = p.interaction.response.send_message.await_args.kwargs
-    assert sent["ephemeral"] and "> 안녕" in texts(sent["view"])
+    assert sent["ephemeral"] and ">>> 안녕" in texts(sent["view"])
+    d.fishing.bottle.assert_awaited_once_with(3, 4)
 
 
 async def test_hub_marks_todays_fish_as_caught() -> None:
@@ -436,3 +423,20 @@ async def test_big_catch_posts_nothing_extra_to_the_channel() -> None:
     await Router.handlers[("fish", "reel")](r)
 
     r.interaction.followup.send.assert_not_awaited()
+
+
+async def test_found_letter_is_posted_to_the_channel_apart_from_the_result_card() -> None:
+    from azit_bot.fishing_api import Bottle
+
+    found = reel()
+    found.bottle = Bottle(id=9, thrower_id="2", message="앞부분", truncated=True, gift=0)
+    d = fishing_deps(f_reel=AsyncMock(return_value=found))
+    r = press(Key("fish", "reel", 1, "c1..1"), d)
+
+    await Router.handlers[("fish", "reel")](r)
+
+    assert "앞부분" not in texts(shown(r.interaction))
+    sent = r.interaction.followup.send.await_args.kwargs
+    assert "ephemeral" not in sent
+    assert ">>> 앞부분…" in texts(sent["view"])
+    assert "az1:fish:readletter:-:9" in ids(sent["view"])

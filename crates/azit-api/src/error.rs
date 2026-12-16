@@ -287,6 +287,11 @@ impl From<FishError> for ApiError {
             FishError::BottleNotFound => {
                 Self::new(not_found, "BOTTLE_NOT_FOUND", "병 편지를 찾을 수 없습니다.")
             }
+            FishError::TooManyBottles => Self::new(
+                unprocessable,
+                "TOO_MANY_BOTTLES",
+                "아직 건져지지 않은 병 편지가 너무 많아요. 누군가 건져 가면 다시 띄울 수 있어요.",
+            ),
             FishError::DuelNotFound => Self::new(
                 not_found,
                 "DUEL_NOT_FOUND",

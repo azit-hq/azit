@@ -13,6 +13,7 @@ use azit_core::fishing::{GRADE_COUNT, Grade, ReelOutcome, SpeciesId, fish_value,
 use azit_core::fishing_economy::{enhance_cost, enhance_success_bps};
 use azit_core::fishing_sale::{self, SaleRule};
 use azit_core::fishing_settings::FishingSettings;
+use azit_core::fishing_social::{BottleRules, preview_message};
 use azit_core::user::UserId;
 use azit_db::fishing::{self, CaughtFish, FishError, FishStack, FoundBottle, SpeciesInfo};
 use azit_db::fishing_shop::{self, SellTarget, Upgrade};
@@ -109,7 +110,10 @@ pub struct BottleView {
     pub id: i64,
     /// 던진 사람 Discord ID (문자열)
     pub thrower_id: String,
+    /// 채널에 공개할 편지 앞부분입니다. 전문은 병 편지 조회로 읽습니다.
     pub message: String,
+    /// 전문이 미리보기보다 긴지
+    pub truncated: bool,
     /// 병에 들어 있던 보상
     pub gift: i64,
 }
@@ -526,7 +530,9 @@ pub async fn reel(
                     ReelOutcome::Missed => Outcome::Missed,
                 },
                 fish: reel.fish.map(caught_view),
-                bottle: reel.bottle.map(bottle_view),
+                bottle: reel
+                    .bottle
+                    .map(|bottle| bottle_view(bottle, &settings.bottle)),
                 duel_id: reel.duel_id,
                 balance: reel.balance,
             })
@@ -1266,11 +1272,13 @@ fn caught_view(fish: CaughtFish) -> CaughtView {
     }
 }
 
-fn bottle_view(bottle: FoundBottle) -> BottleView {
+fn bottle_view(bottle: FoundBottle, rules: &BottleRules) -> BottleView {
+    let preview = preview_message(&bottle.message, rules.preview_lines, rules.preview_chars);
     BottleView {
         id: bottle.id,
         thrower_id: bottle.thrower_id.0.to_string(),
-        message: bottle.message,
+        message: preview.text,
+        truncated: preview.truncated,
         gift: bottle.gift,
     }
 }

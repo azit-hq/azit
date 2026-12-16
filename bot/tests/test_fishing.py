@@ -2,7 +2,7 @@ import json
 
 import httpx
 import pytest
-from fakes import texts
+from fakes import buttons, texts
 
 from azit_bot.api import ApiError, AzitClient
 from azit_bot.fishing_api import (
@@ -25,6 +25,7 @@ from azit_bot.fishing_text import (
     duel_progress,
     format_enhancement,
     format_length,
+    letter_page,
     ranking_card,
     reel_page,
     species_label,
@@ -244,15 +245,27 @@ def test_reel_page_for_thief_shows_stolen_rice() -> None:
     assert "-0" not in broke_text
 
 
-def test_reel_page_quotes_bottle_letter() -> None:
-    bottle = Bottle(id=1, thrower_id="42", message="안녕\n잘 지내?", gift=100)
+def test_reel_page_announces_bottle_without_letter() -> None:
+    bottle = Bottle(id=1, thrower_id="42", message="안녕\n잘 지내?", truncated=False, gift=100)
     reel = caught_reel(bottle=bottle)
 
     text = reel_text(reel)
 
-    assert "<@42>님의 병 편지" in text
-    assert "> 안녕\n> 잘 지내?" in text
+    assert "병 편지를 건졌어요! <@42>님이 띄운 편지예요" in text
+    assert "잘 지내?" not in text
     assert "🎁 병 속 선물 **+100톨**" in text
+
+
+def test_letter_page_shows_read_button_only_for_truncated_letters() -> None:
+    short = Bottle(id=1, thrower_id="42", message="안녕", truncated=False, gift=0)
+    view = letter_page(short, 7).view()
+    assert ">>> 안녕" in texts(view) and "<@7>님이 건졌어요 · #1" in texts(view)
+    assert buttons(view) == []
+
+    long = Bottle(id=2, thrower_id="42", message="앞부분", truncated=True, gift=0)
+    view = letter_page(long, 7).view()
+    assert ">>> 앞부분…" in texts(view)
+    assert [cid for _, cid, _ in buttons(view)] == ["az1:fish:readletter:-:2"]
 
 
 @pytest.mark.parametrize(

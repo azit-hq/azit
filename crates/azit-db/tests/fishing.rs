@@ -417,12 +417,49 @@ async fn bottle_is_found_by_someone_else(pool: PgPool) {
     assert_eq!(bottle.message, "안녕하세요");
     assert_eq!(bottle.gift, 50);
 
+    let mut conn = pool.acquire().await.unwrap();
+    let letter = fishing_social::found_bottle(&mut conn, bottle.id)
+        .await
+        .unwrap();
+    assert_eq!(letter.message, "안녕하세요");
+    assert_eq!(letter.found_by, ALICE);
+    drop(conn);
+
     let mut tx = pool.begin().await.unwrap();
     assert!(matches!(
         fishing_social::throw_bottle(&mut tx, BOB, "@everyone", &settings).await,
         Err(FishError::InvalidMessage(_))
     ));
     drop(tx);
+    assert_invariants(&pool).await;
+}
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn unfound_bottles_are_limited_per_thrower(pool: PgPool) {
+    fund(&pool, BOB, 1).await;
+    let mut settings = settings();
+    settings.bottle.max_pending = 2;
+
+    for text in ["하나", "둘"] {
+        let mut tx = pool.begin().await.unwrap();
+        fishing_social::throw_bottle(&mut tx, BOB, text, &settings)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let mut tx = pool.begin().await.unwrap();
+    assert!(matches!(
+        fishing_social::throw_bottle(&mut tx, BOB, "셋", &settings).await,
+        Err(FishError::TooManyBottles)
+    ));
+    drop(tx);
+
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(matches!(
+        fishing_social::found_bottle(&mut conn, 1).await,
+        Err(FishError::BottleNotFound)
+    ));
+    drop(conn);
     assert_invariants(&pool).await;
 }
 

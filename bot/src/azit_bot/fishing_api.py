@@ -66,6 +66,7 @@ class Bottle(BaseModel):
     id: int
     thrower_id: str
     message: str
+    truncated: bool
     gift: int
 
 
@@ -253,21 +254,14 @@ class SpeciesStats(BaseModel):
     shortest: RecordHolder | None
 
 
-class BottleRecord(BaseModel):
-    """내가 띄웠거나 건진 병 편지"""
+class BottleLetter(BaseModel):
+    """건져진 병 편지 전문"""
 
     id: int
     thrower_id: str
     message: str
-    thrown_at: datetime
-    found_by: str | None
-    found_at: datetime | None
-
-
-class Bottles(BaseModel):
-    """병 편지 목록"""
-
-    bottles: list[BottleRecord]
+    found_by: str
+    found_at: datetime
 
 
 class Today(BaseModel):
@@ -444,9 +438,9 @@ class FishingApi:
             SpeciesStats, "GET", f"/v1/fishing/species/{species_id}", user_id
         )
 
-    async def bottles(self, user_id: int, limit: int = 20) -> Bottles:
+    async def bottle(self, user_id: int, bottle_id: int) -> BottleLetter:
         return await self.api.request(
-            Bottles, "GET", "/v1/fishing/bottles", user_id, params={"limit": limit}
+            BottleLetter, "GET", f"/v1/fishing/bottles/{bottle_id}", user_id
         )
 
     async def odds(self, user_id: int, spot: str | None = None) -> FishingOdds:

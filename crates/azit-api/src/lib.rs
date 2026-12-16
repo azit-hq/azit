@@ -10,7 +10,7 @@ mod settings;
 pub mod state;
 
 use axum::Router;
-use axum::routing::{delete, get, post};
+use axum::routing::{get, post};
 
 use crate::routes::{admin, fishing, fishing_social, game, health, inventory, platform, wallet};
 use crate::state::AppState;
@@ -66,13 +66,10 @@ pub fn internal_router(state: AppState) -> Router {
         )
         .route("/v1/fishing/today", get(fishing::get_today))
         .route("/v1/fishing/odds", get(fishing::get_odds))
-        .route(
-            "/v1/fishing/bottles",
-            get(fishing_social::list_bottles).post(fishing_social::throw_bottle),
-        )
+        .route("/v1/fishing/bottles", post(fishing_social::throw_bottle))
         .route(
             "/v1/fishing/bottles/{id}",
-            delete(fishing_social::delete_bottle),
+            get(fishing_social::get_bottle).delete(fishing_social::delete_bottle),
         )
         .route("/v1/fishing/duels", post(fishing_social::challenge))
         .route("/v1/fishing/duels/latest", get(fishing_social::latest_duel))

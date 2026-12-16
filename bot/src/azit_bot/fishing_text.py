@@ -1,6 +1,7 @@
 import discord
 
 from azit_bot.fishing_api import (
+    Bottle,
     CaughtFish,
     Dex,
     DexEntry,
@@ -10,6 +11,7 @@ from azit_bot.fishing_api import (
     Reel,
     Species,
 )
+from azit_bot.router import Key, button
 from azit_bot.ui import (
     ACCENT_DANGER,
     ACCENT_GOLD,
@@ -20,6 +22,7 @@ from azit_bot.ui import (
     Page,
     balance_line,
     object_particle,
+    row,
 )
 from azit_bot.units import Money
 
@@ -150,8 +153,26 @@ def catch_delta(reel: Reel) -> int:
     return fish.first_catch_bonus + fish.todays_fish_bonus + gift - fish.stolen
 
 
-def bottle_text(message: str) -> str:
-    return "\n".join(f"> {line}" for line in message.splitlines())
+def letter_body(message: str) -> str:
+    """편지 내용을 한 번에 인용합니다."""
+    return f">>> {message}"
+
+
+def letter_page(bottle: Bottle, finder_id: int) -> Page:
+    """낚은 편지를 채널에 공개하는 카드입니다. 긴 편지는 앞부분과 [편지 읽기] 버튼만 올립니다."""
+    body = letter_body(bottle.message + ("…" if bottle.truncated else ""))
+    actions = (
+        (row(button(Key("fish", "readletter", None, str(bottle.id)), "편지 읽기", emoji="🍾")),)
+        if bottle.truncated
+        else ()
+    )
+    return Page(
+        title=f"🍾 <@{bottle.thrower_id}>님이 띄운 병 편지",
+        accent=ACCENT_WATER,
+        body=body,
+        footer=f"<@{finder_id}>님이 건졌어요 · #{bottle.id}",
+        actions=actions,
+    )
 
 
 def fish_name(fish: CaughtFish) -> str:
@@ -345,13 +366,10 @@ def _news_line(reel: Reel, fish: CaughtFish, money: Money) -> str:
         news.append(f"🌟 오늘의 물고기 **+{money(fish.todays_fish_bonus)}**")
     bottle = reel.bottle
     if bottle is not None:
-        news.append(f"🍾 <@{bottle.thrower_id}>님의 병 편지")
+        news.append(f"🍾 병 편지를 건졌어요! <@{bottle.thrower_id}>님이 띄운 편지예요")
         if bottle.gift > 0:
             news.append(f"🎁 병 속 선물 **+{money(bottle.gift)}**")
-    line = " · ".join(news)
-    if bottle is not None:
-        line += f"\n{bottle_text(bottle.message)}"
-    return line
+    return " · ".join(news)
 
 
 def _quote(description: str) -> str:

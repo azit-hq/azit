@@ -421,13 +421,16 @@ async fn bottle_and_duel_flow(pool: PgPool) {
     .await;
     assert_eq!(bottle.status, StatusCode::OK, "{}", bottle.body);
     let id = bottle.body["id"].as_i64().unwrap();
-    let mine = send(&app, "GET", "/v1/fishing/bottles", ALICE, None, Value::Null).await;
-    assert_eq!(mine.status, StatusCode::OK, "{}", mine.body);
-    assert_eq!(mine.body["bottles"][0]["id"], id);
-    assert_eq!(mine.body["bottles"][0]["message"], "안녕하세요");
-    assert!(mine.body["bottles"][0]["found_by"].is_null());
-    let theirs = send(&app, "GET", "/v1/fishing/bottles", BOB, None, Value::Null).await;
-    assert_eq!(theirs.body["bottles"], json!([]));
+    let unread = send(
+        &app,
+        "GET",
+        &format!("/v1/fishing/bottles/{id}"),
+        BOB,
+        None,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(code(&unread), "BOTTLE_NOT_FOUND");
     let deleted = send(
         &app,
         "DELETE",

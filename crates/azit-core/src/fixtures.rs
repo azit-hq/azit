@@ -59,6 +59,9 @@ pub const SETTINGS: &[(&str, &str)] = &[
     ("fishing.bottle_catch_bps", "300"),
     ("fishing.bottle_gift_bps", "1000"),
     ("fishing.bottle_gift_amount", "50"),
+    ("fishing.bottle_max_pending", "3"),
+    ("fishing.bottle_preview_lines", "5"),
+    ("fishing.bottle_preview_chars", "300"),
     ("fishing.duel_casts", "3"),
     ("fishing.duel_accept_seconds", "300"),
     ("fishing.duel_duration_seconds", "1800"),
@@ -125,6 +128,9 @@ pub const BOTTLE_RULES: BottleRules = BottleRules {
     catch_bps: 300,
     gift_bps: 1_000,
     gift_amount: 50,
+    max_pending: 3,
+    preview_lines: 5,
+    preview_chars: 300,
 };
 
 pub const DUEL_RULES: DuelRules = DuelRules {

@@ -46,6 +46,9 @@ pub const FISHING_BOTTLE_MAX_CHARS: &str = "fishing.bottle_max_chars";
 pub const FISHING_BOTTLE_CATCH_BPS: &str = "fishing.bottle_catch_bps";
 pub const FISHING_BOTTLE_GIFT_BPS: &str = "fishing.bottle_gift_bps";
 pub const FISHING_BOTTLE_GIFT_AMOUNT: &str = "fishing.bottle_gift_amount";
+pub const FISHING_BOTTLE_MAX_PENDING: &str = "fishing.bottle_max_pending";
+pub const FISHING_BOTTLE_PREVIEW_LINES: &str = "fishing.bottle_preview_lines";
+pub const FISHING_BOTTLE_PREVIEW_CHARS: &str = "fishing.bottle_preview_chars";
 pub const FISHING_DUEL_CASTS: &str = "fishing.duel_casts";
 pub const FISHING_DUEL_ACCEPT_SECONDS: &str = "fishing.duel_accept_seconds";
 pub const FISHING_DUEL_DURATION_SECONDS: &str = "fishing.duel_duration_seconds";
@@ -84,6 +87,9 @@ pub const KEYS: &[&str] = &[
     FISHING_BOTTLE_CATCH_BPS,
     FISHING_BOTTLE_GIFT_BPS,
     FISHING_BOTTLE_GIFT_AMOUNT,
+    FISHING_BOTTLE_MAX_PENDING,
+    FISHING_BOTTLE_PREVIEW_LINES,
+    FISHING_BOTTLE_PREVIEW_CHARS,
     FISHING_DUEL_CASTS,
     FISHING_DUEL_ACCEPT_SECONDS,
     FISHING_DUEL_DURATION_SECONDS,
@@ -164,6 +170,9 @@ impl FishingSettings {
                 catch_bps: e.parse(FISHING_BOTTLE_CATCH_BPS)?,
                 gift_bps: e.parse(FISHING_BOTTLE_GIFT_BPS)?,
                 gift_amount: e.parse(FISHING_BOTTLE_GIFT_AMOUNT)?,
+                max_pending: e.parse(FISHING_BOTTLE_MAX_PENDING)?,
+                preview_lines: e.parse(FISHING_BOTTLE_PREVIEW_LINES)?,
+                preview_chars: e.parse(FISHING_BOTTLE_PREVIEW_CHARS)?,
             },
             duel: DuelRules {
                 casts: e.parse(FISHING_DUEL_CASTS)?,
