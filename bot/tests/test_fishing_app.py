@@ -338,7 +338,7 @@ async def test_reel_result_uses_grade_color_and_remembers_last_catch() -> None:
     view = shown(r.interaction)
     assert "⚪ 붕어를 낚았다!" in texts(view)
     labels = [label for label, _, _ in buttons(view)]
-    assert labels == ["다시 던지기", "팔기 150톨", "수족관에", "돌아가기"]
+    assert labels == ["다시 던지기", "팔기 150톨", "수족관에", "자랑하기", "돌아가기"]
     assert fishing_app.LAST[1] == "⚪ 붕어 25.0cm"
 
 
@@ -440,3 +440,23 @@ async def test_found_letter_is_posted_to_the_channel_apart_from_the_result_card(
     assert "ephemeral" not in sent
     assert ">>> 앞부분…" in texts(sent["view"])
     assert "az1:fish:readletter:-:9" in ids(sent["view"])
+
+
+async def test_brag_posts_card_once_and_removes_button() -> None:
+    d = fishing_deps(f_reel=AsyncMock(return_value=reel()))
+    r = press(Key("fish", "reel", 1, "c1..1"), d)
+    await Router.handlers[("fish", "reel")](r)
+    result = shown(r.interaction)
+    brag_id = next(i for i in ids(result) if ":brag:" in i)
+
+    b = press(Key.decode(brag_id), d)  # type: ignore[arg-type]
+    await Router.handlers[("fish", "brag")](b)
+
+    assert not any(":brag:" in i for i in ids(shown(b.interaction)))
+    sent = b.interaction.followup.send.await_args.kwargs
+    assert "<@1>님이 낚았어요" in texts(sent["view"])
+    assert "붕어" in texts(sent["view"])
+
+    again = press(Key.decode(brag_id), d)  # type: ignore[arg-type]
+    await Router.handlers[("fish", "brag")](again)
+    again.interaction.followup.send.assert_not_awaited()

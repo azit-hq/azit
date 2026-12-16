@@ -13,6 +13,7 @@ from azit_bot.api import ApiError
 from azit_bot.fishing_api import Cast, Duel, Reel
 from azit_bot.fishing_duel import update_board
 from azit_bot.fishing_text import (
+    brag_page,
     duel_card,
     duel_progress,
     fish_emoji,
@@ -70,6 +71,8 @@ LIVE: dict[str, Live] = {}
 CARDS: dict[int, tuple[int, int]] = {}
 # 유저별 직전에 잡은 물고기 한 줄입니다. 봇을 다시 켜면 비고, 그때는 안 보여 줍니다.
 LAST: dict[int, str] = {}
+# 유저별 직전 결과 카드입니다. [자랑하기]는 이 판의 물고기에만 되고, 다음 판을 던지면 사라집니다.
+RESULTS: dict[int, tuple[str, Reel, str | None, int, Duel | None]] = {}
 _tasks: set[asyncio.Task[None]] = set()
 
 
@@ -260,6 +263,8 @@ def result_view(
     round_no: int,
     nonce: str,
     duel: Duel | None = None,
+    *,
+    brag: bool = True,
 ) -> discord.ui.LayoutView:
     """챔질 결과입니다. 띠 색이 등급 색이고 [다시 던지기]가 같은 자리에 있습니다."""
     duel_line = None if duel is None else duel_progress(duel, user.id, deps.money)
@@ -289,6 +294,8 @@ def result_view(
                 buttons.append(button(sell, f"팔기 {deps.money(fish.value)}", emoji="💰"))
             if not fish.species.is_junk:
                 buttons.append(button(keep, "수족관에", emoji="🐠"))
+    if brag and reel.outcome == "caught" and fish is not None and not fish.species.steals:
+        buttons.append(button(Key(APP, "brag", user.id, nonce), "자랑하기", emoji="📣"))
     buttons.append(back_button(Key(APP, "home", user.id, spot or "")))
     return replace(page, actions=(row(*buttons),)).view()
 
@@ -438,6 +445,7 @@ async def on_reel(press: Press) -> None:
         if line := last_line(reel, deps.money):
             LAST[user.id] = line
         nonce = short_id(press.interaction.id)
+        RESULTS[user.id] = (nonce, reel, spot, round_no, duel)
         await press.show(result_view(deps, user, reel, spot, round_no, nonce, duel))
     LIVE.pop(cast_id, None)
     await _after_reel(press, reel, duel)
@@ -466,6 +474,28 @@ async def _after_reel(press: Press, reel: Reel, duel: Duel | None) -> None:
             )
     except discord.HTTPException as err:
         log.warning("failed to send fishing follow-ups: %s", err.status)
+
+
+@Router.route(APP, "brag")
+async def on_brag(press: Press) -> None:
+    """방금 잡은 물고기를 채널에 카드로 남기고, 눌린 결과 카드에서는 버튼을 뺍니다."""
+    user = press.user
+    saved = RESULTS.get(user.id)
+    if saved is None or saved[0] != press.arg or saved[1].fish is None:
+        await press.error("자랑할 수 있는 물고기가 아니에요. 방금 잡은 물고기만 자랑할 수 있어요.")
+        return
+    del RESULTS[user.id]
+    _, reel, spot, round_no, duel = saved
+    fish = reel.fish
+    assert fish is not None
+    view = result_view(press.deps, user, reel, spot, round_no, press.arg, duel, brag=False)
+    await press.show(view)
+    try:
+        await press.interaction.followup.send(
+            view=brag_page(fish, user.id).view(), allowed_mentions=NO_MENTIONS
+        )
+    except discord.HTTPException as err:
+        log.warning("failed to post brag card: %s", err.status)
 
 
 @Router.route(APP, "sell1")
