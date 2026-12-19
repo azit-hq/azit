@@ -10,6 +10,53 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/admin/settings": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "관리자가 운영 설정 전체를 키 순서로 조회합니다.",
+        "operationId": "list_settings",
+        "parameters": [
+          {
+            "name": "X-Azit-Act-As",
+            "in": "header",
+            "description": "봇이 대신 행동하는 유저의 Discord ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "요청 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service_key": []
+          }
+        ]
+      }
+    },
     "/v1/admin/wallet/adjust": {
       "post": {
         "tags": [
@@ -3576,6 +3623,48 @@
           "sold": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SettingItem": {
+        "type": "object",
+        "description": "운영 설정 한 줄",
+        "required": [
+          "key",
+          "value",
+          "description",
+          "updated_at"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "example": "checkin.bonus"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "마지막으로 바뀐 시각 (UTC)"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SettingsResponse": {
+        "type": "object",
+        "description": "운영 설정 목록",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingItem"
+            }
           }
         }
       },

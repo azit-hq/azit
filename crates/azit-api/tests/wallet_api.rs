@@ -563,3 +563,29 @@ async fn revoke_more_than_balance_is_rejected_and_replay_is_idempotent(pool: PgP
     assert!(again.replayed);
     assert_eq!(balance(&app, BOB).await, 100);
 }
+
+#[sqlx::test(migrator = "azit_db::MIGRATOR")]
+async fn admin_lists_settings_and_others_are_forbidden(pool: PgPool) {
+    let app = app_with_admin(pool, ALICE).await;
+
+    let ok = send(
+        &app,
+        request("GET", "/v1/admin/settings", ALICE)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::OK);
+    let items = ok.body["settings"].as_array().unwrap();
+    let bonus = items.iter().find(|s| s["key"] == CHECKIN_BONUS).unwrap();
+    assert!(bonus["value"].is_string() && bonus["updated_at"].is_string());
+
+    let denied = send(
+        &app,
+        request("GET", "/v1/admin/settings", BOB)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+}

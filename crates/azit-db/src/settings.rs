@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 /// 운영 설정 한 줄
@@ -12,6 +13,25 @@ pub async fn load_all(conn: &mut PgConnection) -> Result<Vec<Setting>, sqlx::Err
     sqlx::query_as!(Setting, "SELECT key, value FROM platform_settings")
         .fetch_all(conn)
         .await
+}
+
+/// 설명과 수정 시각까지 포함한 운영 설정 한 줄
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingDetail {
+    pub key: String,
+    pub value: String,
+    pub description: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// 저장된 운영 설정을 키 순서로 모두 읽습니다.
+pub async fn list_details(conn: &mut PgConnection) -> Result<Vec<SettingDetail>, sqlx::Error> {
+    sqlx::query_as!(
+        SettingDetail,
+        "SELECT key, value, description, updated_at FROM platform_settings ORDER BY key"
+    )
+    .fetch_all(conn)
+    .await
 }
 
 /// 설정이 없을 때만 저장합니다. 저장했으면 `true`를 돌려줍니다.
@@ -87,6 +107,17 @@ mod tests {
         let rows = load_all(&mut conn).await.unwrap();
         assert_eq!(value_of(&rows, CHECKIN_BONUS), Some("7"));
         assert_eq!(value_of(&rows, "new.key"), Some("x"));
+    }
+
+    #[sqlx::test]
+    async fn list_details_is_sorted_by_key(pool: PgPool) {
+        let mut conn = pool.acquire().await.unwrap();
+        upsert(&mut conn, "a.first", "1").await.unwrap();
+
+        let rows = list_details(&mut conn).await.unwrap();
+        assert_eq!(rows[0].key, "a.first");
+        assert!(rows.windows(2).all(|w| w[0].key < w[1].key));
+        assert!(rows.iter().any(|s| s.key == CHECKIN_BONUS));
     }
 
     #[sqlx::test]
