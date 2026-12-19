@@ -24,6 +24,7 @@ pub fn internal_router(state: AppState) -> Router {
         .route("/v1/me/ledger", get(wallet::get_ledger))
         .route("/v1/me/checkin", post(wallet::checkin))
         .route("/v1/transfers", post(wallet::transfer))
+        .route("/v1/admin/settings", get(admin::list_settings))
         .route("/v1/admin/wallet/adjust", post(admin::adjust))
         .route("/v1/games/coinflip", post(game::coinflip))
         .route("/v1/items", get(inventory::get_items))

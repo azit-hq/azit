@@ -14,6 +14,7 @@ use crate::routes::{admin, fishing, fishing_social, game, inventory, platform, w
         wallet::checkin,
         wallet::transfer,
         admin::adjust,
+        admin::list_settings,
         game::coinflip,
         inventory::get_items,
         inventory::get_inventory,
